@@ -386,3 +386,4 @@
 "保存失败，请检查可用空间" = "Could not save. Check your available storage.";
 "无法读取快速备份" = "Could not read the quick backup.";
 "未能清除快速备份" = "Could not clear the quick backup.";
+"请等待回复完成后再备份" = "Wait for the current reply to finish before backing up.";

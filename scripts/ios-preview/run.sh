@@ -16,8 +16,14 @@ cp scripts/ios-preview/Preview.swift src-tauri/plugins/account-session/ios/Sourc
 cp Design/Brands/*.png public/logos/*.png "$work/Sources/"
 cp -R Design/Localization/*.lproj "$work/Sources/"
 cp Design/AppIcon/Ensemble-v1-1024.png "$work/Sources/Ensemble.png"
-command -v xcodegen >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
-(cd "$work" && xcodegen generate)
+generator="$work/xcodegen.zip"
+curl --fail --silent --show-error --location --retry 3 --output "$generator" \
+  https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $generator" | shasum -a 256 -c -
+unzip -q "$generator" -d "$work/generator"
+xcodegen=$(find "$work/generator" -type f -name xcodegen -print -quit)
+test -x "$xcodegen"
+(cd "$work" && "$xcodegen" generate)
 build=(xcodebuild -project "$work/Preview.xcodeproj" -scheme Preview -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$work/Derived" -parallel-testing-enabled NO)
 "${build[@]}" -quiet build-for-testing
 app="$work/Derived/Build/Products/Debug-iphonesimulator/Preview.app"

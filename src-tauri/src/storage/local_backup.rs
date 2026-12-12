@@ -23,6 +23,7 @@ struct Baseline {
     digest: Option<String>,
     protected: bool,
     unreadable: bool,
+    prepared: bool,
 }
 static STORES: LazyLock<Mutex<HashMap<PathBuf, Baseline>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
@@ -154,17 +155,20 @@ pub fn protected(path: &Path) -> bool {
 pub fn load_or_migrate_store(path: &Path) -> LoadedAccountsStore {
     let mut map = STORES.lock().unwrap_or_else(|e|e.into_inner());
     let state = map.entry(path.to_owned()).or_default();
-    *state = Baseline {protected:true, unreadable:true, digest:None};
+    *state = Baseline {protected:true, unreadable:true, ..Default::default()};
     let fallback = |msg:&str| LoadedAccountsStore {
         store:AccountsStoreFile::default(), conflicts:vec![], startup_notice:Some(msg.into())
     };
     let prepared = setup(path);
+    state.prepared = prepared.is_ok();
     for folder in [dir(path),path.parent().unwrap().to_owned()] {
         if let Ok(entries)=fs::read_dir(folder) {
             for entry in entries.flatten() {
                 let name=entry.file_name();
                 let file=name.to_string_lossy();
-                if file.strip_prefix(".ensemble-").and_then(|s|s.strip_suffix(".tmp")).is_some_and(|s|Uuid::parse_str(s).is_ok()) {
+                let id = file.strip_prefix(".ensemble-").and_then(|s|s.strip_suffix(".tmp"))
+                    .or_else(||file.strip_prefix(".accounts.json.tmp."));
+                if id.is_some_and(|s|Uuid::parse_str(s).is_ok()) {
                     let _=fs::remove_file(entry.path());
                 }
             }
@@ -206,7 +210,10 @@ pub fn load_or_migrate_store(path: &Path) -> LoadedAccountsStore {
 fn write(path:&Path,store:&AccountsStoreFile,state:&mut Baseline,restoring:bool)->Result<(),String>{
     if state.protected && !restoring {return Err(LOCKED.into())}
     let current=verify(path,state)?;
-    setup(path)?;
+    if !state.prepared || !dir(path).is_dir() {
+        setup(path)?;
+        state.prepared = true;
+    }
     let raw=serde_json::to_vec_pretty(store).map_err(|_|"无法保存配置")?;
     if let Some(old)=current {
         let previous = state.digest.as_deref().ok_or(CHANGED)?;
@@ -259,7 +266,9 @@ pub fn quick_save(path:&Path, prefs:Preferences) -> Result<(),String> {
     if state.protected {return Err(LOCKED.into())}
     let raw=verify(path,state)?.ok_or("尚无可备份的配置")?;
     setup(path)?;
-    let (store,_) = decode(&raw)?;
+    // Preserve all committed values, including proxy settings and archived topics.
+    let store: AccountsStoreFile = serde_json::from_slice(&raw).map_err(|_|INVALID)?;
+    if store.version != STORE_VERSION { return Err(INVALID.into()); }
     if !detect_conflicts(&store.accounts).is_empty() {return Err("请先处理账号冲突".into())}
     let data=Quick{saved_at:now_ms(),preferences:prefs,store};
     let body=serde_json::to_vec(&data).map_err(|_|INVALID)?;
@@ -368,7 +377,14 @@ mod tests {
         load_or_migrate_store(path);
         change(path,"first");
         quick_save(path,Preferences::default()).unwrap();
-        change(path,"second");
+        let mut second=change(path,"second");
+        second.settings.auto_approve=true;
+        second.settings.webdav.username="backup-user".into();
+        second.pending_cleanup.push(super::super::AccountKey {
+            uuid: Uuid::new_v4().to_string(),
+            provider_id: crate::providers::ProviderId::cue(),
+        });
+        save_store_atomic(path,&second).unwrap();
         quick_save(path,Preferences {palette:"iris".into(),appearance:"dark".into(),language:"en".into()}).unwrap();
         let stamp = status(path)["savedAt"].as_u64().unwrap();
         assert!(stamp>0);
@@ -378,6 +394,8 @@ mod tests {
         let (store,prefs) = restore(path,"quick").unwrap();
         assert_eq!(store.accounts[0].alias,"second");
         assert_eq!(prefs.unwrap().palette,"iris");
+        assert!(store.settings.auto_approve && store.pending_cleanup.is_empty());
+        assert_eq!(store.settings.webdav.username,"backup-user");
         assert_eq!(status(path)["savedAt"],stamp);
         let original = fs::read(path).unwrap();
         let normal = files(path,NORMAL).unwrap();
@@ -417,13 +435,15 @@ mod tests {
         load_or_migrate_store(path);
         change(path,"saved");
         let export = path.with_file_name("export.json");
+        let old_temp = path.with_file_name(format!(".accounts.json.tmp.{}",Uuid::new_v4().simple()));
+        fs::write(&old_temp,b"partial").unwrap();
         let temp = dir(path).join(format!(".ensemble-{}.tmp",Uuid::new_v4()));
         fs::write(&export,b"export").unwrap();
         fs::write(&temp,b"partial").unwrap();
         fs::remove_file(path).unwrap();
         fs::create_dir(path).unwrap();
         load_or_migrate_store(path);
-        assert!(protected(path) && !temp.exists() && export.exists());
+        assert!(protected(path) && !temp.exists() && !old_temp.exists() && export.exists());
         assert_eq!(status(path)["available"],false);
         fs::remove_dir(path).unwrap();
         assert!(restore(path,"automatic").is_err());

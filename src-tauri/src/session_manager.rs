@@ -6508,9 +6508,13 @@ impl SessionManager {
     };
     let mut locked = self.inner.lock().await;
     let path = locked.store_path.clone();
+    let busy = locked.store.group_chats.iter().flat_map(|g| g.messages.iter())
+      .chain(locked.store.cue_direct_chats.iter().flat_map(|c| c.messages.iter()))
+      .any(|m| matches!(m.status, GroupReplyStatus::Queued | GroupReplyStatus::Sending | GroupReplyStatus::Streaming));
     match action {
       "status" => return Ok(backup::status(&path)),
       "save" => {
+        if busy { return Err("请等待回复完成后再备份".into()); }
         backup::quick_save(&path, preferences.ok_or("缺少界面设置")?)?;
         return Ok(backup::status(&path));
       }
@@ -6521,9 +6525,6 @@ impl SessionManager {
       "quick" | "automatic" | "reset" => {}
       _ => return Err("未知备份操作".into()),
     }
-    let busy = locked.store.group_chats.iter().flat_map(|g| g.messages.iter())
-      .chain(locked.store.cue_direct_chats.iter().flat_map(|c| c.messages.iter()))
-      .any(|m| matches!(m.status, GroupReplyStatus::Queued | GroupReplyStatus::Sending | GroupReplyStatus::Streaming));
     if busy || !locked.in_flight_protocol_muse.is_empty()
       || self.direct_inflight_cancels.lock().map_or(true, |m| !m.is_empty())
       || locked.lan_sync_cancel.is_some() || locked.active_relay_drop.is_some()
@@ -6561,6 +6562,10 @@ impl SessionManager {
     locked.account_cooldown_until_ms.clear();
     locked.recent_muse_activity_ms.clear();
     locked.remote_hosts.clear();
+    locked.self_hosted_sync_status = Default::default();
+    locked.last_direct_stream_push_ms.clear();
+    locked.xiaodou_pending_clear.clear();
+    locked.xiaodou_sms_pre_cookies.clear();
     locked.pending_open_urls.clear();
     locked.notice = None;
     self.auth_sync_push_seq.fetch_add(1, Ordering::SeqCst);

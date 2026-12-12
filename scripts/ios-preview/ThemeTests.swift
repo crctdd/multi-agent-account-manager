@@ -48,7 +48,9 @@ final class ThemeTests: XCTestCase {
       XCTAssertTrue(dialog.buttons["取消"].exists)
       if let shot { capture(shot) }
       dialog.buttons[choice].tap()
-      XCTAssertTrue(dialog.waitForNonExistence(timeout: 5))
+      let dismissed = XCTNSPredicateExpectation(
+        predicate: NSPredicate(format: "exists == NO"), object: dialog)
+      XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 5), .completed)
     }
     confirm(save, "取消", "quick-confirm")
     XCTAssertFalse(restore.isEnabled)
