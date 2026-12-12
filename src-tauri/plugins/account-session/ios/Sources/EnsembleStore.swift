@@ -40,6 +40,9 @@ struct Record: Identifiable {
     return pid == "cue" && !role.isEmpty && !id.contains("#") ? key + "#" + role : key
   }
   var messages: [Record] { list("messages") }
+  var lastMessage: Record? {
+    (data["messages"] as? [Fields])?.last.map(Record.init)
+  }
 }
 extension Dictionary where Key == String, Value == Any {
   func plus(_ other: Fields) -> Fields { merging(other) { _, new in new } }
@@ -105,6 +108,7 @@ enum Page: Hashable {
   @Published var read: [String: Int] =
     UserDefaults.standard.dictionary(forKey: "read") as? [String: Int] ?? [:]
   var drafts = [String: String]()
+  private var directHistories = [String: Record]()
   private var send: SendCommand?
   private var serial: Int64 = 0
   private var pending: [Int64: CheckedContinuation<Record, Never>] = [:]
@@ -130,17 +134,17 @@ enum Page: Hashable {
   }
   func history(_ a: Record) -> Record {
     if a.group { return a }
-    return state.list("cueDirectChats").first {
-      $0.text("providerId", "cue") == a.pid && $0.text("accountUuid") == a.id
-    } ?? Record()
+    return directHistories[a.key] ?? Record()
   }
   func unread(_ a: Record) -> Int {
     guard let stamp = read[a.routeKey] else { return 0 }
-    return history(a).messages.filter { $0.text("role") != "user" && $0.int("createdAtMs") > stamp }
+    let chat = history(a)
+    guard (chat.lastMessage?.int("createdAtMs") ?? 0) > stamp else { return 0 }
+    return chat.messages.lazy.filter { $0.text("role") != "user" && $0.int("createdAtMs") > stamp }
       .count
   }
   func markRead(_ a: Record) {
-    let stamp = history(a).messages.last?.int("createdAtMs") ?? 0
+    let stamp = history(a).lastMessage?.int("createdAtMs") ?? 0
     if read[a.routeKey] != stamp {
       read[a.routeKey] = stamp
       UserDefaults.standard.set(read, forKey: "read")
@@ -166,10 +170,14 @@ enum Page: Hashable {
   private func apply(_ next: Record) {
     guard next.data["accounts"] != nil else { return }
     loadFailed = false
+    directHistories = [:]
+    for chat in next.list("cueDirectChats") {
+      directHistories[chat.text("providerId", "cue") + ":" + chat.text("accountUuid")] = chat
+    }
     state = next
     var stamps = read
     for session in sessions where stamps[session.routeKey] == nil {
-      stamps[session.routeKey] = history(session).messages.last?.int("createdAtMs") ?? 0
+      stamps[session.routeKey] = history(session).lastMessage?.int("createdAtMs") ?? 0
     }
     if stamps != read {
       read = stamps
@@ -188,14 +196,23 @@ enum Page: Hashable {
         group.isEmpty ? json.text("providerId") + ":" + json.text("accountUuid") : "group:" + group
       if let account = sessions.first(where: { $0.routeKey == key }) { open(account) }
     case -2:
+      let group = json.text("groupId")
+      let key =
+        group.isEmpty ? json.text("providerId") + ":" + json.text("accountUuid") : "group:" + group
+      let viewing =
+        tab == 0 && chats.last == .chat(key) && UIApplication.shared.applicationState == .active
       if json.flag("playSound")
-        && (!json.flag("onlyWhenBackground") || UIApplication.shared.applicationState != .active
-          || json.text("kind") == "test")
+        && (!json.flag("onlyWhenBackground") || !viewing || json.text("kind") == "test")
       {
         play(settings)
       }
     case -3: desktop = json
-    default: pending.removeValue(forKey: id)?.resume(returning: json)
+    default:
+      guard let continuation = pending.removeValue(forKey: id) else { return }
+      let result = json["result"]
+      apply(result)
+      apply(result["snapshot"])
+      continuation.resume(returning: json)
     }
   }
   func play(_ config: Record) {
@@ -230,8 +247,6 @@ enum Page: Hashable {
       return nil
     }
     let result = response["result"]
-    apply(result)
-    apply(result["snapshot"])
     if !success.isEmpty { toast(success) }
     return result.data.isEmpty ? response : result
   }

@@ -31,12 +31,18 @@ for name, raw in re.findall(r"async fn (\w+)\((.*?)\)\s*-> Result<", src, re.S):
         elif typ == "SessionState":
             args.append("app.state::<Arc<SessionManager>>()")
         elif typ == "tauri::Webview":
-            args.append('app.get_webview("manager").ok_or("应用尚未就绪")?')
+            args.append('manager_view(&app)?')
         else:
             args.append(f'argument(&args, "{field(key)}")?')
     call = f'super::{name}({", ".join(args)})'
     arms.append(f'    "{name}" => serde_json::to_value(Box::pin({call}).await?),')
-assert len(arms) > 100
+supported = {arm.split('"')[1] for arm in arms} | {"set_avatar"}
+swift = "\n".join(p.read_text() for p in Path("plugins/account-session/ios/Sources").glob("Ensemble*.swift"))
+used = set(re.findall(r'(?:run|perform)\(\s*"([a-z_0-9]+)"', swift))
+if missing := used - supported:
+    raise ValueError(f"Unbound Swift commands: {sorted(missing)}")
+if supported & excluded or len(arms) < 100:
+    raise ValueError("Unexpected command surface")
 Path(sys.argv[1]).write_text("""
 async fn dispatch(app: AppHandle, name: &str, args: Value) -> Result<Value, String> {
   match name {

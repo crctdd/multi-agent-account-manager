@@ -333,7 +333,7 @@ struct AccountView: View {
         }
         Button(a.direct ? "进入会话" : "打开网页") { store.open(a) }
         if !a.isExternal {
-          Go("登录与授权", "person.badge.key", .login(key))
+          Go("登录与授权", "key", .login(key))
           if ["hark", "muse"].contains(a.pid) {
             Toggle(
               "轻量聊天",

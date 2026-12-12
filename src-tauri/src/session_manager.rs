@@ -10097,6 +10097,9 @@ impl SessionManager {
 
       let removed_via_relay = locked.store.accounts[idx].proxy_via_relay;
       locked.store.accounts.remove(idx);
+      let avatar_key = format!("{}:{uuid}", provider_id.as_str());
+      let role_prefix = format!("{avatar_key}#");
+      locked.store.avatars.retain(|k, _| k != &avatar_key && !k.starts_with(&role_prefix));
       for group in &mut locked.store.group_chats {
         group
           .members
@@ -12169,6 +12172,7 @@ impl SessionManager {
           chat.messages.clear();
         }
       }
+      locked.store.avatars.remove(&format!("cue:{uuid}#{role_id}"));
       let removed_role_key = AccountKey {
         provider_id: ProviderId::cue(),
         uuid: format_cue_role_uuid(&uuid, role_id),
@@ -17902,6 +17906,7 @@ impl SessionManager {
         }
       });
       for k in &dropped_keys {
+        locked.store.avatars.remove(&format!("{}:{}", k.provider_id.as_str(), k.uuid));
         if !locked.store.pending_cleanup.contains(k) {
           locked.store.pending_cleanup.push(k.clone());
         }
@@ -27868,6 +27873,8 @@ impl SessionManager {
     let prev_agents = locked.store.external_agents.clone();
     let prev_groups = locked.store.group_chats.clone();
 
+    let avatar_key = format!("{}:{}", removed_key.provider_id.as_str(), removed_key.uuid);
+    let old_avatar = locked.store.avatars.remove(&avatar_key);
     locked.store.external_agents.remove(pos);
     locked.store.cue_direct_chats.retain(|c| {
       !(c.provider_id.as_ref() == Some(&removed_key.provider_id)
@@ -27887,6 +27894,7 @@ impl SessionManager {
     }
 
     if let Err(err) = save_store_atomic(&locked.store_path, &locked.store) {
+      if let Some(avatar) = old_avatar { locked.store.avatars.insert(avatar_key, avatar); }
       locked.store.external_agents = prev_agents;
       locked.store.group_chats = prev_groups;
       return Err(err);

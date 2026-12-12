@@ -1,0 +1,27 @@
+name: SwiftUI previews
+on:
+  push:
+    branches: [ensemble]
+    paths:
+      - 'scripts/ios-preview/**'
+      - 'src-tauri/plugins/account-session/ios/Sources/Ensemble*.swift'
+      - 'Design/Localization/**'
+      - '.github/workflows/ios-preview.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  previews:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: bash scripts/ios-preview/run.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: SwiftUI
+          path: screens/*.png
+          retention-days: 7

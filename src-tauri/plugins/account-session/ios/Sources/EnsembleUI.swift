@@ -230,7 +230,7 @@ struct IdentityRow: View {
   let a: Record
   var inbox = false
   var body: some View {
-    let last = store.history(a).messages.last
+    let last = store.history(a).lastMessage
     let count = store.unread(a)
     HStack(spacing: 12) {
       Brand(key: a.group ? a.routeKey : a.avatarKey, size: inbox ? 50 : 42)
@@ -265,7 +265,15 @@ struct IdentityRow: View {
   }
 }
 struct AddMenu: View {
+  @Environment(\.palette) var palette
   var body: some View {
+    if #available(iOS 26, *) {
+      menu.buttonStyle(.glassProminent).tint(palette.colors[0])
+    } else {
+      menu
+    }
+  }
+  var menu: some View {
     Menu {
       Go("添加账号", "person.badge.plus", .add(""))
       Go("新建群聊", "person.3", .group(""))
@@ -280,6 +288,14 @@ struct Inbox: View {
   @State private var query = ""
   @State private var filter = ""
   @Environment(\.palette) var palette
+  var createAccount: some View {
+    Button {
+      store.chats.append(.add(""))
+    } label: {
+      Label("添加账号", systemImage: "plus").font(.headline).padding(.horizontal, 18)
+        .frame(minHeight: 44).foregroundColor(Color(rgb: 0x06273D))
+    }
+  }
   var results: [Record] {
     store.sessions.filter { a in
       (filter.isEmpty || (a.group ? filter == "group" : filter == a.pid))
@@ -288,8 +304,8 @@ struct Inbox: View {
             $0.text("content").localizedCaseInsensitiveContains(query)
           })
     }.sorted {
-      (store.history($0).messages.last?.int("createdAtMs") ?? $0.int("createdAtMs"))
-        > (store.history($1).messages.last?.int("createdAtMs") ?? $1.int("createdAtMs"))
+      (store.history($0).lastMessage?.int("createdAtMs") ?? $0.int("createdAtMs"))
+        > (store.history($1).lastMessage?.int("createdAtMs") ?? $1.int("createdAtMs"))
     }
   }
   var body: some View {
@@ -299,13 +315,11 @@ struct Inbox: View {
           Image("Ensemble").resizable().frame(width: 78, height: 78).clipShape(
             RoundedRectangle(cornerRadius: 19))
           Text("Ensemble").font(.title2.bold())
-          Button {
-            store.chats.append(.add(""))
-          } label: {
-            Label("添加账号", systemImage: "plus").font(.headline).padding(.horizontal, 22).frame(
-              minHeight: 48
-            ).background(palette.fill, in: Capsule()).foregroundColor(Color(rgb: 0x06273D))
-          }.buttonStyle(.plain)
+          if #available(iOS 26, *) {
+            createAccount.buttonStyle(.glassProminent).tint(palette.colors[0])
+          } else {
+            createAccount.buttonStyle(.plain).background(palette.fill, in: Capsule())
+          }
           Button("导入备份") { store.chats.append(.sync) }.buttonStyle(.borderless)
         }.frame(maxWidth: .infinity).padding(.vertical, 54).listRowSeparator(.hidden)
           .listRowBackground(Color.clear)

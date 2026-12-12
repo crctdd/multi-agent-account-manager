@@ -283,7 +283,10 @@ struct ExternalEditor: View {
           SecureField("API Key", text: $form.field("apiKey"))
           TextField("模型", text: $form.field("model")).urlInput()
           ActionButton("获取模型") {
-            models = await store.run("fetch_openai_models", form)?.strings("result") ?? []
+            let params: Fields = [
+              "baseUrl": Record(form).text("baseUrl"), "apiKey": Record(form).text("apiKey"),
+            ]
+            models = await store.run("fetch_openai_models", params)?.strings("result") ?? []
           }
           if !models.isEmpty {
             Picker("选择模型", selection: $form.field("model")) {

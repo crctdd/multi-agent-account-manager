@@ -45,6 +45,11 @@ extern "C" fn request(id: i64, input: *const c_char) {
   });
 }
 
+fn manager_view(app: &AppHandle) -> Result<tauri::Webview, String> {
+  let window = app.get_webview_window("manager").ok_or("应用尚未就绪")?;
+  Ok(window.as_ref().clone())
+}
+
 fn argument<T: serde::de::DeserializeOwned>(args: &Value, key: &str) -> Result<T, String> {
   serde_json::from_value(args[key].clone()).map_err(|_| format!("参数有误：{key}"))
 }

@@ -67,7 +67,15 @@ jobs:
           minimum=$(plutil -extract MinimumOSVersion raw "$plist")
           [[ "$identifier" == com.crctdd.ensemble && "$minimum" == 16.0 ]]
           [[ "$(plutil -extract CFBundleDisplayName raw "$plist")" == Ensemble ]]
-          test -s "$app/Ensemble.png"
+          for name in Ensemble AppIcon60x60@2x AppIcon60x60@3x AppIcon76x76@2x~ipad AppIcon83.5x83.5@2x~ipad; do
+            test -s "$app/$name.png"
+          done
+          for resource in Design/Brands/*.png public/logos/*.png public/sounds/*.mp3; do
+            cmp "$resource" "$app/$(basename "$resource")"
+          done
+          plutil -lint "$app"/{zh-Hans,en}.lproj/Localizable.strings
+          xcrun otool -L "$app/$executable" > "$check_dir/libraries.txt"
+          grep -Fq 'SwiftUI.framework' "$check_dir/libraries.txt"
           xcrun lipo "$app/$executable" -verify_arch arm64
           {
             echo "### iOS $version (unsigned, arm64)"
