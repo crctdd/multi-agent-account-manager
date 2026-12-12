@@ -227,16 +227,15 @@ struct Login: View {
   }
   @ViewBuilder var doubao: some View {
     Section("短信登录") {
-      TextField("手机号", text: $phone).keyboardType(.phonePad)
-      HStack {
-        TextField("验证码", text: $sms).keyboardType(.numberPad).textContentType(.oneTimeCode)
-        ActionButton("获取验证码") {
-          await store.run("send_xiaodou_sms_code", a.args.plus(["mobile": phone]), success: "已发送")
-        }.disabled(phone.isEmpty)
-      }
+      TextField("手机号", text: $phone).keyboardType(.phonePad).textContentType(.telephoneNumber)
+      TextField("验证码", text: $sms).keyboardType(.numberPad).textContentType(.oneTimeCode)
+      ActionButton("获取验证码") {
+        await store.run("send_xiaodou_sms_code", a.args.plus(["mobile": phone.clean]), success: "已发送")
+      }.disabled(phone.clean.isEmpty)
       ActionButton("登录") {
-        await store.run("login_xiaodou_sms_code", a.args.plus(["mobile": phone, "code": sms]))
-      }.disabled(sms.isEmpty)
+        await store.run(
+          "login_xiaodou_sms_code", a.args.plus(["mobile": phone.clean, "code": sms.clean]))
+      }.disabled(phone.clean.isEmpty || sms.clean.isEmpty)
     }
     Section {
       ActionButton(qr == nil ? "扫码登录" : "刷新二维码") {

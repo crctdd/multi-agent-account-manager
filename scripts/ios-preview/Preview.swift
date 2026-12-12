@@ -7,7 +7,7 @@ struct PreviewApp: App {
     let target = ProcessInfo.processInfo.environment["PREVIEW_PAGE"] ?? "inbox"
     let defaults = UserDefaults.standard
     defaults.set(target == "english" ? "en" : "zh-CN", forKey: "language")
-    defaults.set(target == "dark" ? "dark" : "system", forKey: "appearance")
+    defaults.set(["dark", "sms-dark"].contains(target) ? "dark" : "system", forKey: "appearance")
     defaults.set(target == "dark" ? Palette.iris.rawValue : Palette.sky.rawValue, forKey: "palette")
     defaults.removeObject(forKey: "read")
     let store = EnsembleStore.shared
@@ -42,7 +42,7 @@ struct PreviewApp: App {
     var accounts: [Fields] = names.map {
       [
         "uuid": $0.0, "providerId": $0.0, "alias": $0.1,
-        "authState": target == "login" ? "logged_out" : "authenticated",
+        "authState": ["login", "sms", "sms-dark"].contains(target) ? "logged_out" : "authenticated",
         "lightweightChat": true,
       ]
     }
@@ -100,6 +100,7 @@ struct PreviewApp: App {
     case "add-cue": store.chats = [.add("cue")]
     case "add-hark": store.chats = [.add("hark")]
     case "add-dot": store.chats = [.add("dot")]
+    case "sms", "sms-dark": store.chats = [.login("xiaodou:xiaodou")]
     case "login": store.chats = [.login("cue:cue")]
     case "settings", "english": store.tab = 3
     case "backup": store.chats = [.sync]
