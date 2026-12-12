@@ -1,0 +1,34 @@
+name: Preview
+options:
+  deploymentTarget:
+    iOS: '16.0'
+settings:
+  SWIFT_VERSION: '5.0'
+  GENERATE_INFOPLIST_FILE: YES
+  TARGETED_DEVICE_FAMILY: 1
+targets:
+  Preview:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.crctdd.ensemble.preview
+      INFOPLIST_KEY_UILaunchScreen_Generation: YES
+      MARKETING_VERSION: '0.7.0'
+      CURRENT_PROJECT_VERSION: '1'
+  PreviewTests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [ThemeTests.swift]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.crctdd.ensemble.preview-tests
+      TEST_TARGET_NAME: Preview
+    dependencies:
+      - target: Preview
+schemes:
+  Preview:
+    build:
+      targets:
+        Preview: all
+    test:
+      targets: [PreviewTests]

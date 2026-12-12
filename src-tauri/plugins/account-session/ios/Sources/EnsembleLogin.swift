@@ -28,10 +28,7 @@ struct AccountEditor: View {
         if key.isEmpty {
           Picker("平台", selection: $pid) {
             ForEach(store.providers) { p in
-              HStack {
-                Brand(key: p.id + ":new", size: 26)
-                Text(p.name)
-              }.tag(p.id)
+              Text(p.name).tag(p.id)
             }
           }
         }
@@ -65,6 +62,7 @@ struct AccountEditor: View {
       }
       if key.isEmpty { Go("添加其他网站", "globe", .sites) }
     }.navigationTitle(key.isEmpty ? "添加账号" : "编辑账号")
+      .toolbar(.hidden, for: .tabBar)
       .onAppear {
         guard !loaded else { return }
         let a = store.person(key)
@@ -136,7 +134,15 @@ struct Login: View {
   var a: Record { store.person(key) }
   var body: some View {
     Form {
-      Section { IdentityRow(a: a) }
+      Section {
+        HStack(spacing: 10) {
+          Brand(key: a.key, size: 24)
+          Text(a.name).lineLimit(2)
+          Spacer()
+          Text(a.text("authState") == "authenticated" ? localized("已登录") : localized("待登录"))
+            .foregroundStyle(.secondary)
+        }
+      }
       switch a.pid {
       case "dot":
         Section {

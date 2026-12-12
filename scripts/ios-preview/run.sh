@@ -8,28 +8,23 @@ print(next(d["udid"] for runtime in sorted(devices,reverse=True) if ".iOS-" in r
            for d in devices[runtime] if d["name"].startswith("iPhone") and "Max" not in d["name"]))')
 xcrun simctl bootstatus "$device" -b &
 boot=$!
-app="$RUNNER_TEMP/Preview.app"
-mkdir -p "$app" screens
+work="$RUNNER_TEMP/EnsemblePreview"
+mkdir -p "$work/Sources" screens
 bundle=com.crctdd.ensemble.preview
-python3 - "$app" "$bundle" <<'PY'
-import plistlib,sys
-with open(sys.argv[1]+"/Info.plist","wb") as out:
-    plistlib.dump(dict(CFBundleIdentifier=sys.argv[2],CFBundleExecutable="Preview",
-      CFBundleName="Preview",CFBundleVersion="1",CFBundleShortVersionString="1.0",
-      CFBundlePackageType="APPL",MinimumOSVersion="16.0",UIDeviceFamily=[1],
-      CFBundleDevelopmentRegion="zh-Hans",UILaunchScreen={}),out)
-PY
-cp Design/Brands/*.png public/logos/*.png "$app"
-cp -R Design/Localization/*.lproj "$app"
-cp Design/AppIcon/Ensemble-v1-1024.png "$app/Ensemble.png"
-xcrun swiftc -parse-as-library -whole-module-optimization -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" \
-  -target "$(uname -m)-apple-ios16.0-simulator" src-tauri/plugins/account-session/ios/Sources/Ensemble*.swift \
-  scripts/ios-preview/Preview.swift -o "$app/Preview"
-codesign -s - -f "$app"
+cp scripts/ios-preview/{project.yml,ThemeTests.swift} "$work/"
+cp scripts/ios-preview/Preview.swift src-tauri/plugins/account-session/ios/Sources/Ensemble*.swift "$work/Sources/"
+cp Design/Brands/*.png public/logos/*.png "$work/Sources/"
+cp -R Design/Localization/*.lproj "$work/Sources/"
+cp Design/AppIcon/Ensemble-v1-1024.png "$work/Sources/Ensemble.png"
+command -v xcodegen >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+(cd "$work" && xcodegen generate)
+build=(xcodebuild -project "$work/Preview.xcodeproj" -scheme Preview -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$work/Derived" -parallel-testing-enabled NO)
+"${build[@]}" -quiet build-for-testing
+app="$work/Derived/Build/Products/Debug-iphonesimulator/Preview.app"
 wait "$boot"
 xcrun simctl install "$device" "$app"
 marker="$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/ready"
-for page in empty inbox accounts tools settings chat dark english; do
+for page in empty inbox accounts tools settings chat dark english add-cue add-dot add-hark login; do
   SIMCTL_CHILD_PREVIEW_PAGE=$page xcrun simctl launch --terminate-running-process "$device" "$bundle" -AppleLanguages '(zh-Hans)'
   for i in {1..25}; do
     if test -s "$marker"; then break; fi
@@ -39,4 +34,19 @@ for page in empty inbox accounts tools settings chat dark english; do
   rm "$marker"
   xcrun simctl io "$device" screenshot "screens/$page.png"
 done
+result="$work/Theme.xcresult"
+status=0
+"${build[@]}" test-without-building -resultBundlePath "$result" || status=$?
+xcrun xcresulttool export attachments --path "$result" --output-path "$work/attachments"
+python3 - "$work/attachments" <<'PYTEST'
+from pathlib import Path
+import json,sys,subprocess
+folder=Path(sys.argv[1])
+for case in json.loads((folder/"manifest.json").read_text()):
+    for shot in case["attachments"]:
+        for name in ["theme-menu","settings-iris"]:
+            if name in shot.get("suggestedHumanReadableName",""):
+                subprocess.run(["sips","-s","format","png",str(folder/shot["exportedFileName"]),"--out",f"screens/{name}.png"],check=True)
+PYTEST
 xcrun simctl shutdown "$device"
+exit "$status"

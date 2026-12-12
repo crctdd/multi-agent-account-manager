@@ -59,15 +59,8 @@ struct EnsembleRoot: View {
   @AppStorage("palette") private var style = Palette.sky.rawValue
   @AppStorage("appearance") private var appearance = "system"
   @AppStorage("language") private var language = "zh-CN"
-  @Environment(\.dynamicTypeSize) private var type
   @Environment(\.scenePhase) private var phase
   var palette: Palette { Palette(rawValue: style) ?? .sky }
-  var scale: DynamicTypeSize {
-    guard !type.isAccessibilitySize else { return type }
-    let all = DynamicTypeSize.allCases
-    let step = Int((Double(store.settings.int("uiZoomPercent", 100) - 100) / 10).rounded())
-    return all[max(0, min(all.count - 1, (all.firstIndex(of: type) ?? 3) + step))]
-  }
   var body: some View {
     Group {
       if store.state.data.isEmpty {
@@ -99,7 +92,6 @@ struct EnsembleRoot: View {
     .tint(palette.ink)
     .environment(\.palette, palette)
     .environment(\.locale, Locale(identifier: language))
-    .dynamicTypeSize(scale)
     .preferredColorScheme(appearance == "system" ? nil : appearance == "light" ? .light : .dark)
     .onChange(of: phase) {
       if $0 == .active && !store.state.data.isEmpty { store.perform("get_manager_state") }
@@ -249,7 +241,7 @@ struct IdentityRow: View {
     let last = store.history(a).lastMessage
     let count = store.unread(a)
     HStack(spacing: 12) {
-      Brand(key: a.group ? a.routeKey : a.avatarKey, size: inbox ? 50 : 42)
+      Brand(key: a.group ? a.routeKey : a.avatarKey, size: inbox ? 44 : 40)
       VStack(alignment: .leading, spacing: 4) {
         HStack {
           Text(a.name).font(.headline).lineLimit(1)

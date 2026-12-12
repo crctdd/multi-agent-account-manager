@@ -18,7 +18,7 @@ struct MessageRow: View {
     VStack(alignment: own ? .trailing : .leading, spacing: 7) {
       if !own {
         HStack(spacing: 7) {
-          Brand(key: a.group ? msg["sender"].key : a.avatarKey, size: 27)
+          Brand(key: a.group ? msg["sender"].key : a.avatarKey, size: 28)
           Text(msg.text("senderName", a.name)).font(.subheadline.weight(.semibold))
           if !msg.text("stageLabel").isEmpty {
             Text(msg.text("stageLabel")).font(.caption).foregroundStyle(.secondary)

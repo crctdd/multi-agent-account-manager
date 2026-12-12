@@ -22158,14 +22158,7 @@ impl SessionManager {
     if let Some(mgr_wv) = app.get_webview("manager") {
       let _ = mgr_wv.set_zoom(factor);
     }
-    #[cfg(target_os = "ios")]
-    {
-      use tauri::Manager;
-      if let Some(mgr_wv) = app.get_webview_window("manager") {
-        let _ = mgr_wv.set_zoom(factor);
-      }
-    }
-    #[cfg(target_os = "android")]
+    #[cfg(mobile)]
     let _ = (app, factor);
     #[cfg(desktop)]
     for label in warm_labels {

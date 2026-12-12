@@ -46,7 +46,7 @@
 "关闭" = "Close";
 "内容" = "Content";
 "内容过长，请复制同步码" = "Too much data for a QR code. Copy the sync code instead.";
-"内置大脑" = "Built-in Model";
+"内置模型" = "Built-in Model";
 "再次发送" = "Send Again";
 "分工" = "Assignments";
 "切换到 %@" = "Switch to %@";
@@ -240,7 +240,6 @@
 "用量与登录状态" = "Usage and sign-in";
 "电脑" = "Computer";
 "电脑操作" = "Computer Control";
-"界面缩放 %lld%%" = "Interface Size %lld%%";
 "登录" = "Sign In";
 "登录与授权" = "Sign In & Authorize";
 "登录后上传" = "Upload after sign-in";
@@ -349,3 +348,4 @@
 "鸢尾" = "Iris";
 "默认" = "Default";
 "默认分配" = "Default Routing";
+"在 GitHub 上查看源码" = "View source on GitHub";

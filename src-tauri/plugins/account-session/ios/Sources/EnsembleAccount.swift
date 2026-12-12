@@ -227,7 +227,7 @@ struct AvatarControl: View {
       }
     } label: {
       VStack {
-        Brand(key: key, size: 82)
+        Brand(key: key, size: 72)
         Text("更换头像").font(.subheadline)
       }.frame(maxWidth: .infinity)
     }
