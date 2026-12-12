@@ -6,9 +6,6 @@ final class QrScannerViewController: UIViewController, AVCaptureMetadataOutputOb
   private var captureSession: AVCaptureSession?
   private var previewLayer: AVCaptureVideoPreviewLayer?
   private var handled = false
-  private let reticleView = UIView()
-  private let hintLabel = UILabel()
-
   init(onFinish: @escaping (String?, Bool, String?) -> Void) {
     self.onFinish = onFinish
     super.init(nibName: nil, bundle: nil)
@@ -30,19 +27,6 @@ final class QrScannerViewController: UIViewController, AVCaptureMetadataOutputOb
   override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
     previewLayer?.frame = view.bounds
-    let boxSize: CGFloat = min(view.bounds.width, view.bounds.height) * 0.64
-    reticleView.frame = CGRect(
-      x: (view.bounds.width - boxSize) / 2,
-      y: (view.bounds.height - boxSize) / 2 - 20,
-      width: boxSize,
-      height: boxSize
-    )
-    hintLabel.frame = CGRect(
-      x: 24,
-      y: reticleView.frame.maxY + 22,
-      width: view.bounds.width - 48,
-      height: 44
-    )
   }
 
   override func viewWillDisappear(_ animated: Bool) {
@@ -51,47 +35,7 @@ final class QrScannerViewController: UIViewController, AVCaptureMetadataOutputOb
   }
 
   private func setupChrome() {
-    reticleView.backgroundColor = .clear
-    reticleView.layer.borderColor = UIColor.systemBlue.cgColor
-    reticleView.layer.borderWidth = 2.5
-    reticleView.layer.cornerRadius = 16
-    view.addSubview(reticleView)
-
-    hintLabel.text = AccountSessionLanguage.text(
-      "将另一台设备的同步二维码放入框内",
-      "Place the other device’s sync QR code in the frame"
-    )
-    hintLabel.textColor = .white
-    hintLabel.font = .systemFont(ofSize: 14, weight: .medium)
-    hintLabel.textAlignment = .center
-    hintLabel.numberOfLines = 2
-    view.addSubview(hintLabel)
-
-    let cancelBtn = UIButton(type: .system)
-    cancelBtn.setTitle(AccountSessionLanguage.text("取消", "Cancel"), for: .normal)
-    cancelBtn.setTitleColor(.white, for: .normal)
-    cancelBtn.titleLabel?.font = .systemFont(ofSize: 16, weight: .semibold)
-    cancelBtn.backgroundColor = UIColor.black.withAlphaComponent(0.55)
-    cancelBtn.layer.cornerRadius = 18
-    cancelBtn.translatesAutoresizingMaskIntoConstraints = false
-    cancelBtn.addTarget(self, action: #selector(handleCancel), for: .touchUpInside)
-    view.addSubview(cancelBtn)
-
-    let titleLbl = UILabel()
-    titleLbl.text = AccountSessionLanguage.text("扫码同步", "QR Sync")
-    titleLbl.textColor = .white
-    titleLbl.font = .systemFont(ofSize: 17, weight: .semibold)
-    titleLbl.translatesAutoresizingMaskIntoConstraints = false
-    view.addSubview(titleLbl)
-
-    NSLayoutConstraint.activate([
-      cancelBtn.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
-      cancelBtn.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
-      cancelBtn.widthAnchor.constraint(equalToConstant: 64),
-      cancelBtn.heightAnchor.constraint(equalToConstant: 36),
-      titleLbl.centerYAnchor.constraint(equalTo: cancelBtn.centerYAnchor),
-      titleLbl.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-    ])
+    hostContent(CameraOverlay(cancel: { [weak self] in self?.handleCancel() }))
   }
 
   private func requestCameraAndStart() {

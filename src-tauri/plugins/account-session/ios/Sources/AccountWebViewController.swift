@@ -401,18 +401,10 @@ final class AccountWebViewController: UIViewController, WKNavigationDelegate, WK
   private var staleResetDone = false
   private var hasConfirmedAuth = false
 
-  private let headerView = UIView()
-  private let backButton = UIButton(type: .system)
-  private let titleLabel = UILabel()
-  private let reloadButton = UIButton(type: .system)
-  private let spinner = UIActivityIndicatorView(style: .medium)
+  private let chrome = BrowserState()
   private let contentContainer = UIView()
-
   private let popupContainer = UIView()
-  private let popupHeader = UIView()
-  private let popupDomainLabel = UILabel()
-  private let popupCloseButton = UIButton(type: .system)
-  private let popupWebSlot = UIView()
+  private var popupWebSlot: UIView { popupContainer }
 
   private var mainWebView: WKWebView?
   private var popupWebView: WKWebView?
@@ -481,115 +473,10 @@ final class AccountWebViewController: UIViewController, WKNavigationDelegate, WK
 
   private func setupUI() {
     view.backgroundColor = .systemBackground
-
-    headerView.backgroundColor = .secondarySystemBackground
-    headerView.translatesAutoresizingMaskIntoConstraints = false
-    view.addSubview(headerView)
-
-    let separator = UIView()
-    separator.backgroundColor = .separator
-    separator.translatesAutoresizingMaskIntoConstraints = false
-    headerView.addSubview(separator)
-
-    backButton.titleLabel?.font = .systemFont(ofSize: 15, weight: .medium)
-    backButton.addTarget(self, action: #selector(handleBackTapped), for: .touchUpInside)
-    backButton.translatesAutoresizingMaskIntoConstraints = false
-    headerView.addSubview(backButton)
-
-    titleLabel.font = .systemFont(ofSize: 15, weight: .semibold)
-    titleLabel.textColor = .label
-    titleLabel.textAlignment = .center
-    titleLabel.lineBreakMode = .byTruncatingMiddle
-    titleLabel.translatesAutoresizingMaskIntoConstraints = false
-    headerView.addSubview(titleLabel)
-
-    spinner.hidesWhenStopped = true
-    spinner.translatesAutoresizingMaskIntoConstraints = false
-    headerView.addSubview(spinner)
-
-    reloadButton.titleLabel?.font = .systemFont(ofSize: 14, weight: .medium)
-    reloadButton.addTarget(self, action: #selector(handleReloadTapped), for: .touchUpInside)
-    reloadButton.translatesAutoresizingMaskIntoConstraints = false
-    headerView.addSubview(reloadButton)
-
-    contentContainer.translatesAutoresizingMaskIntoConstraints = false
-    view.addSubview(contentContainer)
-
-    popupContainer.isHidden = true
     popupContainer.backgroundColor = .systemBackground
-    popupContainer.translatesAutoresizingMaskIntoConstraints = false
-    view.addSubview(popupContainer)
-
-    popupHeader.backgroundColor = .tertiarySystemBackground
-    popupHeader.translatesAutoresizingMaskIntoConstraints = false
-    popupContainer.addSubview(popupHeader)
-
-    popupDomainLabel.font = .systemFont(ofSize: 13, weight: .medium)
-    popupDomainLabel.textColor = .secondaryLabel
-    popupDomainLabel.lineBreakMode = .byTruncatingMiddle
-    popupDomainLabel.translatesAutoresizingMaskIntoConstraints = false
-    popupHeader.addSubview(popupDomainLabel)
-
-    popupCloseButton.titleLabel?.font = .systemFont(ofSize: 14, weight: .medium)
-    popupCloseButton.addTarget(self, action: #selector(handleClosePopupTapped), for: .touchUpInside)
-    popupCloseButton.translatesAutoresizingMaskIntoConstraints = false
-    popupHeader.addSubview(popupCloseButton)
-
-    popupWebSlot.translatesAutoresizingMaskIntoConstraints = false
-    popupContainer.addSubview(popupWebSlot)
-
-    NSLayoutConstraint.activate([
-      headerView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-      headerView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-      headerView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-      headerView.heightAnchor.constraint(equalToConstant: 46),
-
-      separator.leadingAnchor.constraint(equalTo: headerView.leadingAnchor),
-      separator.trailingAnchor.constraint(equalTo: headerView.trailingAnchor),
-      separator.bottomAnchor.constraint(equalTo: headerView.bottomAnchor),
-      separator.heightAnchor.constraint(equalToConstant: 0.5),
-
-      backButton.leadingAnchor.constraint(equalTo: headerView.leadingAnchor, constant: 12),
-      backButton.centerYAnchor.constraint(equalTo: headerView.centerYAnchor),
-
-      reloadButton.trailingAnchor.constraint(equalTo: headerView.trailingAnchor, constant: -12),
-      reloadButton.centerYAnchor.constraint(equalTo: headerView.centerYAnchor),
-
-      spinner.trailingAnchor.constraint(equalTo: reloadButton.leadingAnchor, constant: -8),
-      spinner.centerYAnchor.constraint(equalTo: headerView.centerYAnchor),
-
-      titleLabel.leadingAnchor.constraint(greaterThanOrEqualTo: backButton.trailingAnchor, constant: 8),
-      titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: spinner.leadingAnchor, constant: -8),
-      titleLabel.centerXAnchor.constraint(equalTo: headerView.centerXAnchor),
-      titleLabel.centerYAnchor.constraint(equalTo: headerView.centerYAnchor),
-
-      contentContainer.topAnchor.constraint(equalTo: headerView.bottomAnchor),
-      contentContainer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-      contentContainer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-      contentContainer.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-
-      popupContainer.topAnchor.constraint(equalTo: headerView.bottomAnchor),
-      popupContainer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-      popupContainer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-      popupContainer.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-
-      popupHeader.topAnchor.constraint(equalTo: popupContainer.topAnchor),
-      popupHeader.leadingAnchor.constraint(equalTo: popupContainer.leadingAnchor),
-      popupHeader.trailingAnchor.constraint(equalTo: popupContainer.trailingAnchor),
-      popupHeader.heightAnchor.constraint(equalToConstant: 40),
-
-      popupDomainLabel.leadingAnchor.constraint(equalTo: popupHeader.leadingAnchor, constant: 12),
-      popupDomainLabel.centerYAnchor.constraint(equalTo: popupHeader.centerYAnchor),
-      popupDomainLabel.trailingAnchor.constraint(lessThanOrEqualTo: popupCloseButton.leadingAnchor, constant: -8),
-
-      popupCloseButton.trailingAnchor.constraint(equalTo: popupHeader.trailingAnchor, constant: -12),
-      popupCloseButton.centerYAnchor.constraint(equalTo: popupHeader.centerYAnchor),
-
-      popupWebSlot.topAnchor.constraint(equalTo: popupHeader.bottomAnchor),
-      popupWebSlot.leadingAnchor.constraint(equalTo: popupContainer.leadingAnchor),
-      popupWebSlot.trailingAnchor.constraint(equalTo: popupContainer.trailingAnchor),
-      popupWebSlot.bottomAnchor.constraint(equalTo: popupContainer.bottomAnchor),
-    ])
+    hostContent(BrowserShell(state: chrome, main: contentContainer, popup: popupContainer,
+      back: { [weak self] in self?.handleBackTapped() },
+      reload: { [weak self] in self?.handleReloadTapped() }))
   }
 
   func bindSessionSpec(_ spec: MobileAccountSessionSpec) {
@@ -602,10 +489,7 @@ final class AccountWebViewController: UIViewController, WKNavigationDelegate, WK
     capturedTypedIdentity = ""
     staleResetDone = false
     hasConfirmedAuth = false
-    backButton.setTitle(AccountSessionLanguage.text("← 返回", "← Back"), for: .normal)
-    reloadButton.setTitle(AccountSessionLanguage.text("刷新", "Refresh"), for: .normal)
-    popupCloseButton.setTitle(AccountSessionLanguage.text("关闭弹窗", "Close"), for: .normal)
-    titleLabel.text = AccountSessionLanguage.localizeTitle("\(spec.providerName) · \(spec.alias)")
+    chrome.title = AccountSessionLanguage.localizeTitle("\(spec.providerName) · \(spec.alias)")
 
     closePopupWebView()
     cancelAllDownloads()
@@ -686,7 +570,7 @@ final class AccountWebViewController: UIViewController, WKNavigationDelegate, WK
     mainWebView = wv
 
     if let entryUrl = URL(string: spec.entryUrl) {
-      spinner.startAnimating()
+      chrome.loading = true
       if #available(iOS 17.0, *) {
         wv.load(URLRequest(url: entryUrl))
       } else {
@@ -732,7 +616,7 @@ final class AccountWebViewController: UIViewController, WKNavigationDelegate, WK
     guard currentSpec.switchSeq == switchSeq, currentSpec.viewInstanceId == viewInstanceId else {
       return
     }
-    titleLabel.text = AccountSessionLanguage.localizeTitle(title)
+    chrome.title = AccountSessionLanguage.localizeTitle(title)
   }
 
   func closeFromManager() {
@@ -748,7 +632,7 @@ final class AccountWebViewController: UIViewController, WKNavigationDelegate, WK
   }
 
   @objc private func handleBackTapped() {
-    if !popupContainer.isHidden {
+    if chrome.popup {
       closePopupWebView()
       return
     }
@@ -762,7 +646,7 @@ final class AccountWebViewController: UIViewController, WKNavigationDelegate, WK
   }
 
   @objc private func handleReloadTapped() {
-    if let popup = popupWebView, !popupContainer.isHidden {
+    if let popup = popupWebView, chrome.popup {
       popup.reload()
     } else {
       mainWebView?.reload()
@@ -778,7 +662,7 @@ final class AccountWebViewController: UIViewController, WKNavigationDelegate, WK
     popupWebView?.removeFromSuperview()
     popupWebView = nil
     popupCommitted = false
-    popupContainer.isHidden = true
+    chrome.popup = false
   }
 
   private func safeFrameRequestUrl(_ frame: WKFrameInfo?) -> URL? {
@@ -861,7 +745,7 @@ final class AccountWebViewController: UIViewController, WKNavigationDelegate, WK
     if targetIsAllowed
       || (currentSpec.providerId == "muse" && AccountSessionCoordinator.shared.isGoogleAuthSupportHost(url)) {
       if webView === popupWebView, let host = url.host {
-        popupDomainLabel.text = "🔒 \(host)"
+        chrome.domain = "\(host)"
       }
       decisionHandler(.allow)
       return
@@ -921,7 +805,7 @@ final class AccountWebViewController: UIViewController, WKNavigationDelegate, WK
   func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
     if webView === popupWebView {
       popupCommitted = true
-      popupContainer.isHidden = false
+      chrome.popup = true
       return
     }
     guard webView === mainWebView else { return }
@@ -934,7 +818,7 @@ final class AccountWebViewController: UIViewController, WKNavigationDelegate, WK
 
   func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
     if webView === mainWebView {
-      spinner.stopAnimating()
+      chrome.loading = false
       persistLegacyCookiesIfNeeded()
       runProbeTick()
     }
@@ -982,7 +866,7 @@ final class AccountWebViewController: UIViewController, WKNavigationDelegate, WK
       return
     }
     guard webView === mainWebView else { return }
-    spinner.stopAnimating()
+    chrome.loading = false
     if nsErr.domain == NSURLErrorDomain && nsErr.code == NSURLErrorCancelled {
       return
     }
@@ -1002,9 +886,10 @@ final class AccountWebViewController: UIViewController, WKNavigationDelegate, WK
 
   private func showDownloadMessage(title: String, message: String) {
     guard viewIfLoaded?.window != nil, !isBeingDismissed, presentedViewController == nil else { return }
-    let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
-    alert.addAction(UIAlertAction(title: AccountSessionLanguage.text("确定", "OK"), style: .default))
-    present(alert, animated: true)
+    chrome.alertTitle = title
+    chrome.message = message
+    chrome.alert = true
+
   }
 
   private func showDownloadFailure(_ error: Error) {
@@ -1057,7 +942,7 @@ final class AccountWebViewController: UIViewController, WKNavigationDelegate, WK
     ])
     popupWebView = popup
     popupCommitted = false
-    popupDomainLabel.text = navigationAction.request.url?.host.map { "🔒 \($0)" }
+    chrome.domain = navigationAction.request.url?.host.map { "\($0)" }
       ?? AccountSessionLanguage.text("登录窗口", "Sign-in window")
     return popup
   }
@@ -1089,7 +974,7 @@ final class AccountWebViewController: UIViewController, WKNavigationDelegate, WK
     guard AccountSessionCoordinator.shared.isCurrent(spec.switchSeq, spec.viewInstanceId) else {
       return
     }
-    if let popup = popupWebView, !popupContainer.isHidden {
+    if let popup = popupWebView, chrome.popup {
       popup.evaluateJavaScript(Self.identityProbeJs) { [weak self] result, _ in
         guard let self = self,
               let jsonStr = result as? String,

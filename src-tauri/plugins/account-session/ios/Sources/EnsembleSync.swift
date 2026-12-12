@@ -147,7 +147,7 @@ struct SyncPanel:View {
             })) {
                 Text("WebDAV").tag("webdav");Text("HTTP").tag("http");Text("Cloudflare").tag("cloudflare")
                 Text("GitHub Gist").tag("github_gist");Text("自建服务").tag("self_hosted")
-            })
+            }
             if provider != "github_gist" {
                 TextField("服务器地址",text:$form.field("url")).urlInput()
                     .onChange(of:Record(form).text("url")) { _ in
