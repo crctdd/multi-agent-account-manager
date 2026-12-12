@@ -117,9 +117,9 @@ struct GroupEditor:View {
     @ViewBuilder func role(_ key:String) -> some View {
         let a=store.person(key)
         DisclosureGroup(store.memberName(Record(key.accountArgs))) {
-            TextField("职责",text:$roles[key,default:""],axis:.vertical)
+            TextField("职责",text:Binding(get:{ roles[key] ?? "" },set:{ roles[key]=$0 }),axis:.vertical)
             if a.pid == "cue" && !key.contains("#") {
-                Picker("角色",selection:$bindings[key,default:""]) {
+                Picker("角色",selection:Binding(get:{ bindings[key] ?? "" },set:{ bindings[key]=$0 })) {
                     Text("默认").tag("")
                     ForEach(a.list("cueAgents")) { Text($0.name).tag($0.id) }
                 }

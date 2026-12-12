@@ -27,7 +27,7 @@ jobs:
           persist-credentials: false
       - name: Type-check SwiftUI on iOS 16
         run: |
-          xcrun swiftc -typecheck -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" -target arm64-apple-ios16.0 \
+          xcrun swiftc -typecheck -whole-module-optimization -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" -target arm64-apple-ios16.0 \
             src-tauri/plugins/account-session/ios/Sources/Ensemble*.swift
       - uses: actions/setup-node@v6
         with:
