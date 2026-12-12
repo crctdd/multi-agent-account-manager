@@ -21,10 +21,6 @@ if [ ! -f "src-tauri/gen/apple/project.yml" ]; then
   npm run tauri -- ios init --ci --skip-targets-install
 fi
 
-if [ -d "$ROOT_DIR/src-tauri/icons/ios" ] && [ -d "$ROOT_DIR/src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset" ]; then
-  cp -f "$ROOT_DIR/src-tauri/icons/ios/"*.png "$ROOT_DIR/src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset/"
-fi
-
 cargo build --manifest-path src-tauri/Cargo.toml --target aarch64-apple-ios --release --lib --features tauri/custom-protocol
 
 LIB_SRC="$ROOT_DIR/src-tauri/target/aarch64-apple-ios/release/libmulti_agent_account_manager_lib.a"
@@ -157,9 +153,12 @@ IPA_PATH="$OUT_DIR/account-manager-ios-unsigned.ipa"
 rm -rf "$BUILD_DIR" "$PAYLOAD_DIR" "$IPA_PATH"
 mkdir -p "$BUILD_DIR" "$SYM_DIR" "$OBJ_DIR"
 
+projects=("$ROOT_DIR"/src-tauri/gen/apple/*.xcodeproj)
+project="${projects[0]}"
+target="$(basename "$project" .xcodeproj)_iOS"
 SKIP_TAURI_XCODE_SCRIPT=1 xcodebuild \
-  -project "$ROOT_DIR/src-tauri/gen/apple/multi-agent-account-manager.xcodeproj" \
-  -target "multi-agent-account-manager_iOS" \
+  -project "$project" \
+  -target "$target" \
   -configuration release \
   -sdk iphoneos \
   CONFIGURATION_BUILD_DIR="$BUILD_DIR" \
@@ -181,16 +180,6 @@ if [ -z "$APP_PATH" ] || [ ! -d "$APP_PATH" ]; then
   exit 1
 fi
 
-ICON_SRC_DIR="$ROOT_DIR/src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset"
-cp -f "$ICON_SRC_DIR/AppIcon-60x60@2x.png" "$APP_PATH/AppIcon60x60@2x.png"
-cp -f "$ICON_SRC_DIR/AppIcon-60x60@3x.png" "$APP_PATH/AppIcon60x60@3x.png"
-cp -f "$ICON_SRC_DIR/AppIcon-76x76@2x.png" "$APP_PATH/AppIcon76x76@2x~ipad.png"
-cp -f "$ICON_SRC_DIR/AppIcon-83.5x83.5@2x.png" "$APP_PATH/AppIcon83.5x83.5@2x~ipad.png"
-
-if [ ! -f "$APP_PATH/Assets.car" ] && [ ! -f "$APP_PATH/AppIcon60x60@2x.png" ]; then
-  echo "构建产物缺少 AppIcon（未生成 Assets.car 且无兜底 PNG）" >&2
-  exit 1
-fi
 if ! plutil -p "$APP_PATH/Info.plist" | grep -q "CFBundleIcons"; then
   echo "构建产物 Info.plist 缺少 CFBundleIcons" >&2
   exit 1
@@ -201,6 +190,9 @@ for name in AppIcon60x60@2x:120 AppIcon60x60@3x:180 AppIcon76x76@2x~ipad:152 App
 done
 plutil -replace CFBundleDisplayName -string Ensemble "$APP_PATH/Info.plist"
 plutil -replace CFBundleName -string Ensemble "$APP_PATH/Info.plist"
+cp -R Design/Localization/*.lproj "$APP_PATH/"
+plutil -replace CFBundleDevelopmentRegion -string zh-Hans "$APP_PATH/Info.plist"
+plutil -replace CFBundleVersion -string "${GITHUB_RUN_NUMBER:-1}" "$APP_PATH/Info.plist"
 cp Design/Brands/*.png public/logos/*.png public/sounds/*.mp3 "$APP_PATH/"
 cp Design/AppIcon/Ensemble-v1-1024.png "$APP_PATH/Ensemble.png"
 mkdir -p "$PAYLOAD_DIR"

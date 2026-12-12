@@ -1,303 +1,383 @@
 import SwiftUI
 
 enum Palette: String, CaseIterable {
-    case sky = "晴空", iris = "鸢尾", mint = "薄荷", rose = "蔷薇", amber = "琥珀"
-    var colors: [Color] {
-        switch self {
-        case .sky: return [Color(rgb:0x3ECEFE),Color(rgb:0x00D0FD),Color(rgb:0x47E9FE)]
-        case .iris: return [Color(rgb:0xBDB5FF),Color(rgb:0xA99EFE)]
-        case .mint: return [Color(rgb:0x5BDDBE),Color(rgb:0x86F1CE)]
-        case .rose: return [Color(rgb:0xFF96BA),Color(rgb:0xFFC2D7)]
-        case .amber: return [Color(rgb:0xFFB45A),Color(rgb:0xFFDB7A)]
-        }
+  case sky = "晴空"
+  case iris = "鸢尾"
+  case mint = "薄荷"
+  case rose = "蔷薇"
+  case amber = "琥珀"
+  var colors: [Color] {
+    switch self {
+    case .sky: return [Color(rgb: 0x3ECEFE), Color(rgb: 0x00D0FD), Color(rgb: 0x47E9FE)]
+    case .iris: return [Color(rgb: 0xBDB5FF), Color(rgb: 0xA99EFE)]
+    case .mint: return [Color(rgb: 0x5BDDBE), Color(rgb: 0x86F1CE)]
+    case .rose: return [Color(rgb: 0xFF96BA), Color(rgb: 0xFFC2D7)]
+    case .amber: return [Color(rgb: 0xFFB45A), Color(rgb: 0xFFDB7A)]
     }
-    var fill: LinearGradient { LinearGradient(colors:colors, startPoint:.bottomLeading, endPoint:.topTrailing) }
-    var ink: Color {
-        let light = [0x00698B,0x5742B7,0x006C54,0xA12856,0x914400]
-        let index = Palette.allCases.firstIndex(of:self) ?? 0
-        return Color(uiColor: UIColor { style in
-            style.userInterfaceStyle == .dark ? UIColor(colors[0]) : UIColor(Color(rgb:light[index]))
-        })
-    }
+  }
+  var fill: LinearGradient {
+    LinearGradient(colors: colors, startPoint: .bottomLeading, endPoint: .topTrailing)
+  }
+  var ink: Color {
+    let light = [0x00698B, 0x5742B7, 0x006C54, 0xA12856, 0x914400]
+    let index = Palette.allCases.firstIndex(of: self) ?? 0
+    return Color(
+      uiColor: UIColor { style in
+        style.userInterfaceStyle == .dark ? UIColor(colors[0]) : UIColor(Color(rgb: light[index]))
+      })
+  }
 }
 extension Color {
-    init(rgb:Int) { self.init(red:Double(rgb >> 16)/255, green:Double((rgb >> 8) & 255)/255, blue:Double(rgb & 255)/255) }
+  init(rgb: Int) {
+    self.init(
+      red: Double(rgb >> 16) / 255, green: Double((rgb >> 8) & 255) / 255,
+      blue: Double(rgb & 255) / 255)
+  }
 }
 private struct PaletteKey: EnvironmentKey { static let defaultValue = Palette.sky }
 extension EnvironmentValues {
-    var palette:Palette {
-        get { self[PaletteKey.self] }
-        set { self[PaletteKey.self] = newValue }
-    }
+  var palette: Palette {
+    get { self[PaletteKey.self] }
+    set { self[PaletteKey.self] = newValue }
+  }
 }
 struct ControlSurface: ViewModifier {
-    @Environment(\.accessibilityReduceTransparency) var opaque
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius:26,style:.continuous)
-        if opaque { content.background(Color(uiColor:.secondarySystemBackground), in:shape) }
-        else if #available(iOS 26.0, *) {
-            content.glassEffect(.regular, in:shape)
-        } else { content.background(.regularMaterial, in:shape) }
+  @Environment(\.accessibilityReduceTransparency) var opaque
+  func body(content: Content) -> some View {
+    let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
+    if opaque {
+      content.background(Color(uiColor: .secondarySystemBackground), in: shape)
+    } else if #available(iOS 26.0, *) {
+      content.glassEffect(.regular, in: shape)
+    } else {
+      content.background(.regularMaterial, in: shape)
     }
+  }
 }
 struct EnsembleRoot: View {
-    @EnvironmentObject var store: EnsembleStore
-    @AppStorage("palette") private var style = Palette.sky.rawValue
-    @AppStorage("appearance") private var appearance = "system"
-    @AppStorage("language") private var language = "zh-CN"
-    @Environment(\.dynamicTypeSize) private var type
-    @Environment(\.scenePhase) private var phase
-    var palette: Palette { Palette(rawValue:style) ?? .sky }
-    var scale: DynamicTypeSize {
-        guard !type.isAccessibilitySize else { return type }
-        let all = DynamicTypeSize.allCases
-        let step = Int((Double(store.settings.int("uiZoomPercent",100)-100)/10).rounded())
-        return all[max(0,min(all.count-1,(all.firstIndex(of:type) ?? 3)+step))]
-    }
-    var body: some View {
-        Group {
-            if store.state.data.isEmpty {
-                VStack(spacing:22) {
-                    Image("Ensemble").resizable().frame(width:76,height:76).clipShape(RoundedRectangle(cornerRadius:18))
-                    ProgressView()
-                    if !store.notice.isEmpty { Button("重试") { store.perform("get_manager_state") } }
-                }
-            } else {
-                TabView(selection:$store.tab) {
-                    NavigationStack(path:$store.chats) {
-                        Inbox().navigationDestination(for:Page.self) { Destination(page:$0) }
-                    }.tabItem { Label("会话", systemImage:"bubble.left.and.bubble.right.fill") }.tag(0)
-                     .badge(store.sessions.reduce(0) { $0 + store.unread($1) })
-                    NavigationStack {
-                        DirectoryView().navigationDestination(for:Page.self) { Destination(page:$0) }
-                    }.tabItem { Label("账号",systemImage:"person.2.fill") }.tag(1)
-                    NavigationStack {
-                        Toolkit().navigationDestination(for:Page.self) { Destination(page:$0) }
-                    }.tabItem { Label("工具",systemImage:"square.grid.2x2.fill") }.tag(2)
-                    NavigationStack {
-                        Preferences().navigationDestination(for:Page.self) { Destination(page:$0) }
-                    }.tabItem { Label("设置",systemImage:"gearshape.fill") }.tag(3)
-                }
-            }
+  @EnvironmentObject var store: EnsembleStore
+  @AppStorage("palette") private var style = Palette.sky.rawValue
+  @AppStorage("appearance") private var appearance = "system"
+  @AppStorage("language") private var language = "zh-CN"
+  @Environment(\.dynamicTypeSize) private var type
+  @Environment(\.scenePhase) private var phase
+  var palette: Palette { Palette(rawValue: style) ?? .sky }
+  var scale: DynamicTypeSize {
+    guard !type.isAccessibilitySize else { return type }
+    let all = DynamicTypeSize.allCases
+    let step = Int((Double(store.settings.int("uiZoomPercent", 100) - 100) / 10).rounded())
+    return all[max(0, min(all.count - 1, (all.firstIndex(of: type) ?? 3) + step))]
+  }
+  var body: some View {
+    Group {
+      if store.state.data.isEmpty {
+        VStack(spacing: 22) {
+          Image("Ensemble").resizable().frame(width: 76, height: 76).clipShape(
+            RoundedRectangle(cornerRadius: 18))
+          ProgressView()
+          if store.loadFailed { Button("重试") { store.perform("get_manager_state") } }
         }
-        .overlay(alignment:.top) { Notice() }
-        .tint(palette.ink)
-        .environment(\.palette,palette)
-        .environment(\.locale,Locale(identifier:language))
-        .dynamicTypeSize(scale)
-        .preferredColorScheme(appearance == "system" ? nil : appearance == "light" ? .light : .dark)
-        .onChange(of:phase) { if $0 == .active && !store.state.data.isEmpty { store.perform("get_manager_state") } }
+      } else {
+        TabView(selection: $store.tab) {
+          NavigationStack(path: $store.chats) {
+            Inbox().navigationDestination(for: Page.self) { Destination(page: $0) }
+          }.tabItem { Label("会话", systemImage: "bubble.left.and.bubble.right.fill") }.tag(0)
+            .badge(store.sessions.reduce(0) { $0 + store.unread($1) })
+          NavigationStack {
+            DirectoryView().navigationDestination(for: Page.self) { Destination(page: $0) }
+          }.tabItem { Label("账号", systemImage: "person.2.fill") }.tag(1)
+          NavigationStack {
+            Toolkit().navigationDestination(for: Page.self) { Destination(page: $0) }
+          }.tabItem { Label("工具", systemImage: "square.grid.2x2.fill") }.tag(2)
+          NavigationStack {
+            Preferences().navigationDestination(for: Page.self) { Destination(page: $0) }
+          }.tabItem { Label("设置", systemImage: "gearshape.fill") }.tag(3)
+        }
+      }
     }
+    .overlay(alignment: .top) { Notice() }
+    .tint(palette.ink)
+    .environment(\.palette, palette)
+    .environment(\.locale, Locale(identifier: language))
+    .dynamicTypeSize(scale)
+    .preferredColorScheme(appearance == "system" ? nil : appearance == "light" ? .light : .dark)
+    .onChange(of: phase) {
+      if $0 == .active && !store.state.data.isEmpty { store.perform("get_manager_state") }
+    }
+  }
 }
 struct Notice: View {
-    @EnvironmentObject var store: EnsembleStore
-    var body: some View {
-        if !store.notice.isEmpty {
-            Button { store.notice = "" } label: {
-                Text(store.notice).font(.callout).multilineTextAlignment(.leading)
-                    .padding(.horizontal,18).padding(.vertical,12).modifier(ControlSurface())
-            }.buttonStyle(.plain).padding(.horizontal).accessibilityAddTraits(.isStaticText)
-        }
+  @EnvironmentObject var store: EnsembleStore
+  var body: some View {
+    if !store.notice.isEmpty {
+      Button {
+        store.notice = ""
+      } label: {
+        Text(store.notice).font(.callout).multilineTextAlignment(.leading)
+          .padding(.horizontal, 18).padding(.vertical, 12).modifier(ControlSurface())
+      }.buttonStyle(.plain).padding(.horizontal).accessibilityAddTraits(.isStaticText)
     }
+  }
 }
 struct Go: View {
-    let title: LocalizedStringKey
-    let icon: String
-    let page: Page
-    init(_ title:LocalizedStringKey,_ icon:String,_ page:Page) { self.title=title; self.icon=icon; self.page=page }
-    var body:some View { NavigationLink(value:page) { Label(title, systemImage:icon) } }
+  let title: LocalizedStringKey
+  let icon: String
+  let page: Page
+  init(_ title: LocalizedStringKey, _ icon: String, _ page: Page) {
+    self.title = title
+    self.icon = icon
+    self.page = page
+  }
+  var body: some View { NavigationLink(value: page) { Label(title, systemImage: icon) } }
 }
 struct Confirm: View {
-    let title: LocalizedStringKey
-    let icon: String
-    let action: () -> Void
-    @State private var show = false
-    init(_ title:LocalizedStringKey,_ icon:String = "trash",action:@escaping () -> Void) {
-        self.title=title; self.icon=icon; self.action=action
+  let title: LocalizedStringKey
+  let icon: String
+  let action: () -> Void
+  @State private var show = false
+  init(_ title: LocalizedStringKey, _ icon: String = "trash", action: @escaping () -> Void) {
+    self.title = title
+    self.icon = icon
+    self.action = action
+  }
+  var body: some View {
+    Button(role: .destructive) {
+      show = true
+    } label: {
+      Label(title, systemImage: icon)
     }
-    var body:some View {
-        Button(role:.destructive) { show=true } label: { Label(title,systemImage:icon) }
-            .confirmationDialog(title,isPresented:$show,titleVisibility:.visible) {
-                Button("确认",role:.destructive,action:action)
-                Button("取消",role:.cancel) {}
-            }
+    .confirmationDialog(title, isPresented: $show, titleVisibility: .visible) {
+      Button("确认", role: .destructive, action: action)
+      Button("取消", role: .cancel) {}
     }
+  }
 }
 struct ActionButton: View {
-    let title: LocalizedStringKey
-    let action: () async -> Void
-    @State private var running = false
-    init(_ title:LocalizedStringKey, action:@escaping () async -> Void) { self.title=title; self.action=action }
-    var body:some View {
-        Button {
-            running=true
-            Task { await action(); running=false }
-        } label: { if running { ProgressView() } else { Text(title) } }.disabled(running)
-    }
+  let title: LocalizedStringKey
+  let action: () async -> Void
+  @State private var running = false
+  init(_ title: LocalizedStringKey, action: @escaping () async -> Void) {
+    self.title = title
+    self.action = action
+  }
+  var body: some View {
+    Button {
+      running = true
+      Task {
+        await action()
+        running = false
+      }
+    } label: {
+      if running { ProgressView() } else { Text(title) }
+    }.disabled(running)
+  }
 }
 struct QuietState: View {
-    let title:LocalizedStringKey
-    let icon:String
-    var body:some View {
-        VStack(spacing:12) {
-            Image(systemName:icon).font(.largeTitle).foregroundStyle(.tint)
-            Text(title).font(.headline)
-        }.frame(maxWidth:.infinity).padding(.vertical,44)
-    }
+  let title: LocalizedStringKey
+  let icon: String
+  var body: some View {
+    VStack(spacing: 12) {
+      Image(systemName: icon).font(.largeTitle).foregroundStyle(.tint)
+      Text(title).font(.headline)
+    }.frame(maxWidth: .infinity).padding(.vertical, 44)
+  }
 }
 struct Brand: View {
-    @EnvironmentObject var store: EnsembleStore
-    let key: String
-    var size:CGFloat = 44
-    @Environment(\.palette) var palette
-    private var logo: String {
-        let a=store.person(key)
-        if !a.isExternal { return a.pid }
-        let preset = a.text("providerPreset")
-        let source = (preset + " " + a.text("baseUrl") + " " + a.text("command")).lowercased()
-        return ["openrouter","deepseek","claude","codex","gemini","openai","ollama","grok"].first { source.contains($0) } ?? ""
-    }
-    private var custom:UIImage? {
-        let avatars=store.state["avatars"]
-        let raw = avatars[key].text("jpeg", avatars[key.baseKey].text("jpeg"))
-        guard !raw.isEmpty, let data=Data(base64Encoded:raw) else { return nil }
-        return UIImage(data:data)
-    }
-    var body:some View {
-        ZStack {
-            if let image = custom {
-                Image(uiImage:image).resizable().scaledToFill()
-            } else if !logo.isEmpty, let icon=UIImage(named:logo) {
-                if ["openai","ollama","grok"].contains(logo) { Color.black } else { Color.white }
-                Image(uiImage:icon).resizable().scaledToFit().padding(["cue","dot","xiaodou","muse","instinct"].contains(logo) ? 0 : size*0.16)
-            } else {
-                palette.fill
-                Image(systemName:key.hasPrefix("group:") ? "person.2.fill" : "cpu").font(.system(size:size*0.47)).foregroundColor(Color(rgb:0x06273D))
-            }
-        }.frame(width:size,height:size).clipShape(Circle()).overlay(Circle().stroke(.secondary.opacity(0.15),lineWidth:0.5)).accessibilityHidden(true)
-    }
+  @EnvironmentObject var store: EnsembleStore
+  let key: String
+  var size: CGFloat = 44
+  @Environment(\.palette) var palette
+  private var logo: String {
+    let a = store.person(key)
+    if !a.isExternal { return a.pid }
+    let preset = a.text("providerPreset")
+    let source =
+      (preset + " " + a.text("baseUrl") + " " + a.text("command") + " " + a.text("model"))
+      .lowercased()
+    if source.contains("anthropic") { return "claude" }
+    if source.contains("x.ai") { return "grok" }
+    if source.contains("generativelanguage.googleapis.com") { return "gemini" }
+    return ["openrouter", "deepseek", "claude", "codex", "gemini", "openai", "ollama", "grok"].first
+    { source.contains($0) } ?? ""
+  }
+  private var custom: UIImage? {
+    let avatars = store.state["avatars"]
+    let raw = avatars[key].text("jpeg", avatars[key.baseKey].text("jpeg"))
+    guard !raw.isEmpty, let data = Data(base64Encoded: raw) else { return nil }
+    return UIImage(data: data)
+  }
+  var body: some View {
+    ZStack {
+      if let image = custom {
+        Image(uiImage: image).resizable().scaledToFill()
+      } else if !logo.isEmpty, let icon = UIImage(named: logo) {
+        if ["openai", "ollama", "grok"].contains(logo) { Color.black } else { Color.white }
+        Image(uiImage: icon).resizable().scaledToFit().padding(
+          ["cue", "dot", "xiaodou", "muse", "instinct"].contains(logo) ? 0 : size * 0.16)
+      } else {
+        palette.fill
+        Image(systemName: key.hasPrefix("group:") ? "person.2.fill" : "cpu").font(
+          .system(size: size * 0.47)
+        ).foregroundColor(Color(rgb: 0x06273D))
+      }
+    }.frame(width: size, height: size).clipShape(Circle()).overlay(
+      Circle().stroke(.secondary.opacity(0.15), lineWidth: 0.5)
+    ).accessibilityHidden(true)
+  }
 }
 struct IdentityRow: View {
-    @EnvironmentObject var store: EnsembleStore
-    let a: Record
-    var inbox = false
-    var body: some View {
-        let last = store.history(a).messages.last
-        let count = store.unread(a)
-        HStack(spacing:12) {
-            Brand(key:a.group ? a.routeKey : a.avatarKey, size:inbox ? 50 : 42)
-            VStack(alignment:.leading,spacing:4) {
-                HStack {
-                    Text(a.name).font(.headline).lineLimit(1)
-                    Spacer()
-                    if inbox, let last {
-                        Text(dateText(last.int("createdAtMs"))).font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                HStack {
-                    Text(subtitle(last)).foregroundStyle(.secondary).font(.subheadline).lineLimit(2)
-                    Spacer(minLength:0)
-                    if inbox && count > 0 {
-                        Text("\(count)").font(.caption.bold()).foregroundColor(.white).padding(5).background(.red,in:Capsule())
-                    }
-                }
-            }
-        }.padding(.vertical,4).contentShape(Rectangle())
-    }
-    func subtitle(_ last:Record?) -> String {
-        if inbox, let last { return last.text("content",last.text("error","附件")) }
-        if a.group { return "\(a.list("members").count) 位成员" }
-        if a.isExternal { return a.text("model",a.text("command")) }
-        return [store.provider(a.pid),a.text("authState") == "authenticated" ? a.text("quotaText","已登录") : "待登录"].joined(separator:" · ")
-    }
+  @EnvironmentObject var store: EnsembleStore
+  let a: Record
+  var inbox = false
+  var body: some View {
+    let last = store.history(a).messages.last
+    let count = store.unread(a)
+    HStack(spacing: 12) {
+      Brand(key: a.group ? a.routeKey : a.avatarKey, size: inbox ? 50 : 42)
+      VStack(alignment: .leading, spacing: 4) {
+        HStack {
+          Text(a.name).font(.headline).lineLimit(1)
+          Spacer()
+          if inbox, let last {
+            Text(dateText(last.int("createdAtMs"))).font(.caption).foregroundStyle(.secondary)
+          }
+        }
+        HStack {
+          Text(subtitle(last)).foregroundStyle(.secondary).font(.subheadline).lineLimit(2)
+          Spacer(minLength: 0)
+          if inbox && count > 0 {
+            Text("\(count)").font(.caption.bold()).foregroundColor(.white).padding(5).background(
+              .red, in: Capsule())
+          }
+        }
+      }
+    }.padding(.vertical, 4).contentShape(Rectangle())
+  }
+  func subtitle(_ last: Record?) -> String {
+    if inbox, let last { return last.text("content", last.text("error", localized("附件"))) }
+    if a.group { return String(format: localized("%lld 位成员"), a.list("members").count) }
+    if a.isExternal { return a.text("model", a.text("command")) }
+    return [
+      store.provider(a.pid),
+      a.text("authState") == "authenticated"
+        ? a.text("quotaText", localized("已登录")) : localized("待登录"),
+    ].joined(separator: " · ")
+  }
 }
 struct AddMenu: View {
-    var body:some View {
-        Menu {
-            Go("添加账号","person.badge.plus",.add(""))
-            Go("新建群聊","person.3",.group(""))
-            Go("添加 API","plus.rectangle.on.folder",.external(""))
-        } label: { Label("新建",systemImage:"plus") }
+  var body: some View {
+    Menu {
+      Go("添加账号", "person.badge.plus", .add(""))
+      Go("新建群聊", "person.3", .group(""))
+      Go("添加 API", "plus.rectangle.on.folder", .external(""))
+    } label: {
+      Label("新建", systemImage: "plus")
     }
+  }
 }
 struct Inbox: View {
-    @EnvironmentObject var store: EnsembleStore
-    @State private var query = ""
-    @State private var filter = ""
-    @Environment(\.palette) var palette
-    var results:[Record] {
-        store.sessions.filter { a in
-            (filter.isEmpty || (a.group ? filter == "group" : filter == a.pid)) &&
-            (query.isEmpty || a.name.localizedCaseInsensitiveContains(query) ||
-              store.history(a).messages.contains { $0.text("content").localizedCaseInsensitiveContains(query) })
-        }.sorted {
-            (store.history($0).messages.last?.int("createdAtMs") ?? $0.int("createdAtMs")) >
-            (store.history($1).messages.last?.int("createdAtMs") ?? $1.int("createdAtMs"))
-        }
+  @EnvironmentObject var store: EnsembleStore
+  @State private var query = ""
+  @State private var filter = ""
+  @Environment(\.palette) var palette
+  var results: [Record] {
+    store.sessions.filter { a in
+      (filter.isEmpty || (a.group ? filter == "group" : filter == a.pid))
+        && (query.isEmpty || a.name.localizedCaseInsensitiveContains(query)
+          || store.history(a).messages.contains {
+            $0.text("content").localizedCaseInsensitiveContains(query)
+          })
+    }.sorted {
+      (store.history($0).messages.last?.int("createdAtMs") ?? $0.int("createdAtMs"))
+        > (store.history($1).messages.last?.int("createdAtMs") ?? $1.int("createdAtMs"))
     }
-    var body:some View {
-        List {
-            if store.sessions.isEmpty {
-                VStack(spacing:16) {
-                    Image("Ensemble").resizable().frame(width:78,height:78).clipShape(RoundedRectangle(cornerRadius:19))
-                    Text("Ensemble").font(.title2.bold())
-                    NavigationLink(value:Page.add("")) { Label("添加账号",systemImage:"plus").font(.headline).padding(.horizontal,22).frame(minHeight:48).background(palette.fill,in:Capsule()).foregroundColor(Color(rgb:0x06273D)) }.buttonStyle(.plain)
-                    NavigationLink("导入备份",value:Page.sync).buttonStyle(.borderless)
-                }.frame(maxWidth:.infinity).padding(.vertical,54).listRowSeparator(.hidden).listRowBackground(Color.clear)
-            } else if results.isEmpty { QuietState(title:"没有匹配的会话",icon:"magnifyingglass") }
-            ForEach(results,id:\.routeKey) { a in
-                Button { store.open(a) } label: { IdentityRow(a:a,inbox:true) }
-                    .buttonStyle(.plain).swipeActions {
-                        Button { store.markRead(a) } label: { Label("已读",systemImage:"envelope.open") }.tint(palette.ink)
-                    }
-                    .contextMenu { Go("详情","info.circle",a.group ? .group(a.id) : .account(a.key)) }
-            }
-        }.listStyle(.plain).navigationTitle("会话").searchable(text:$query,prompt:"搜索会话和消息")
-        .refreshable { await store.run("trigger_quota_sync") }
-        .toolbar {
-            ToolbarItem(placement:.navigationBarLeading) {
-                Menu {
-                    Picker("筛选",selection:$filter) {
-                        Text("全部").tag("")
-                        Text("群聊").tag("group")
-                        ForEach(store.providers) { Text($0.text("shortName")).tag($0.id) }
-                        Text("API").tag("api")
-                        Text("CLI").tag("cli")
-                    }
-                } label: { Label("筛选",systemImage:filter.isEmpty ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill") }
-            }
-            ToolbarItem(placement:.primaryAction) { AddMenu() }
+  }
+  var body: some View {
+    List {
+      if store.sessions.isEmpty {
+        VStack(spacing: 16) {
+          Image("Ensemble").resizable().frame(width: 78, height: 78).clipShape(
+            RoundedRectangle(cornerRadius: 19))
+          Text("Ensemble").font(.title2.bold())
+          Button {
+            store.chats.append(.add(""))
+          } label: {
+            Label("添加账号", systemImage: "plus").font(.headline).padding(.horizontal, 22).frame(
+              minHeight: 48
+            ).background(palette.fill, in: Capsule()).foregroundColor(Color(rgb: 0x06273D))
+          }.buttonStyle(.plain)
+          Button("导入备份") { store.chats.append(.sync) }.buttonStyle(.borderless)
+        }.frame(maxWidth: .infinity).padding(.vertical, 54).listRowSeparator(.hidden)
+          .listRowBackground(Color.clear)
+      } else if results.isEmpty {
+        QuietState(title: "没有匹配的会话", icon: "magnifyingglass")
+      }
+      ForEach(results, id: \.routeKey) { a in
+        Button {
+          store.open(a)
+        } label: {
+          IdentityRow(a: a, inbox: true)
         }
-    }
+        .buttonStyle(.plain).swipeActions {
+          Button {
+            store.markRead(a)
+          } label: {
+            Label("已读", systemImage: "envelope.open")
+          }.tint(palette.ink)
+        }
+        .contextMenu { Go("详情", "info.circle", a.group ? .group(a.id) : .account(a.key)) }
+      }
+    }.listStyle(.plain).navigationTitle("会话").searchable(text: $query, prompt: "搜索会话和消息")
+      .refreshable { await store.run("trigger_quota_sync") }
+      .toolbar {
+        ToolbarItem(placement: .navigationBarLeading) {
+          Menu {
+            Picker("筛选", selection: $filter) {
+              Text("全部").tag("")
+              Text("群聊").tag("group")
+              ForEach(store.providers) { Text($0.text("shortName")).tag($0.id) }
+              Text("API").tag("api")
+              Text("CLI").tag("cli")
+            }
+          } label: {
+            Label(
+              "筛选",
+              systemImage: filter.isEmpty
+                ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+          }
+        }
+        ToolbarItem(placement: .primaryAction) { AddMenu() }
+      }
+  }
 }
 
-struct Destination:View {
-    let page:Page
-    @ViewBuilder var body:some View {
-        switch page {
-        case .chat(let key): Chat(key:key).id(key)
-        case .account(let key): AccountView(key:key)
-        case .login(let key): Login(key:key)
-        case .edit(let key): AccountEditor(key:key)
-        case .add(let pid): AccountEditor(pid:pid)
-        case .roles(let key): Roles(key:key)
-        case .ordering: AccountOrder()
-        case .dashboard: UsageView()
-        case .group(let id): GroupEditor(id:id)
-        case .external(let id): ExternalEditor(id:id)
-        case .notes: NoteList()
-        case .note(let id): NoteEditor(id:id)
-        case .prompts: Templates()
-        case .sites: Sites()
-        case .adapters: AdapterEditor()
-        case .sync: SyncPanel()
-        case .devices: Devices()
-        case .preferences: ChatOptions()
-        case .sound: SoundOptions()
-        case .brain: Brain()
-        case .pools, .proxyHealth: NetworkPanel()
-        case .pool(let id): PoolEditor(id:id)
-        case .relay: RelayEditor()
-        }
+struct Destination: View {
+  let page: Page
+  @ViewBuilder var body: some View {
+    switch page {
+    case .chat(let key): Chat(key: key).id(key)
+    case .account(let key): AccountView(key: key)
+    case .login(let key): Login(key: key)
+    case .edit(let key): AccountEditor(key: key)
+    case .add(let pid): AccountEditor(pid: pid)
+    case .roles(let key): Roles(key: key)
+    case .ordering: AccountOrder()
+    case .dashboard: UsageView()
+    case .group(let id): GroupEditor(id: id)
+    case .external(let id): ExternalEditor(id: id)
+    case .notes: NoteList()
+    case .note(let id): NoteEditor(id: id)
+    case .prompts: Templates()
+    case .sites: Sites()
+    case .adapters: AdapterEditor()
+    case .sync: SyncPanel()
+    case .devices: Devices()
+    case .preferences: ChatOptions()
+    case .sound: SoundOptions()
+    case .brain: Brain()
+    case .pools, .proxyHealth: NetworkPanel()
+    case .pool(let id): PoolEditor(id: id)
+    case .relay: RelayEditor()
     }
+  }
 }

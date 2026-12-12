@@ -36,7 +36,7 @@ use tokio::sync::Mutex;
 use url::Url;
 use uuid::Uuid;
 
-pub const APP_TITLE: &str = "叠号";
+pub const APP_TITLE: &str = if cfg!(target_os = "ios") { "Ensemble" } else { "叠号" };
 const MAX_GROUP_MEMBERS: usize = 30;
 const BROWSER_LOGIN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(600);
 const REVIEW_INLINE_CHAR_LIMIT: usize = 1200;
@@ -6756,11 +6756,15 @@ impl SessionManager {
         "Enable system notifications or a notification sound.",
       ).to_string());
     }
-    let title = self.notification_text("叠号 · 通知测试", "叠号 · Test notification");
+    let title = if cfg!(target_os = "ios") {
+      self.notification_text("Ensemble · 通知测试", "Ensemble · Test notification")
+    } else {
+      self.notification_text("叠号 · 通知测试", "叠号 · Test notification")
+    };
     let body = self.notification_text("AI 回复通知已启用", "AI reply notifications are enabled.");
     let permission_error = self.notification_text(
-      "系统通知权限未授予，请在系统设置中允许「叠号」发送通知",
-      "Allow notifications for 叠号 in your system settings.",
+      "请在系统设置中允许发送通知",
+      "Allow notifications in your system settings.",
     );
     let send_error = self.notification_text("发送测试通知失败", "Failed to send test notification");
     let task_error = self.notification_text("通知任务异常", "Notification task failed");
@@ -12950,7 +12954,7 @@ impl SessionManager {
           let html = Self::format_dot_oauth_callback_html(
             false,
             "授权校验失败",
-            "回调缺少授权码或 state 不匹配，请返回「叠号」重新发起登录。",
+            "回调缺少授权码或 state 不匹配，请返回应用重新登录。",
           );
           let resp = format!(
             "HTTP/1.1 400 Bad Request\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
@@ -12974,7 +12978,7 @@ impl SessionManager {
             let html = Self::format_dot_oauth_callback_html(
               true,
               "授权成功，可关闭此标签页",
-              "已完成 ChatGPT Dot 凭据同步，请返回「叠号」继续对话。",
+              "已完成 ChatGPT Dot 凭据同步，请返回应用继续对话。",
             );
             let resp = format!(
               "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
@@ -31393,7 +31397,7 @@ impl SessionManager {
       .map_err(|err| err.to_string())?
       .map_err(|err| format!("保存文件失败: {err}"))?;
       let name = destination.file_name().unwrap_or_default().to_string_lossy();
-      Ok(format!("叠号/Downloads/{name}"))
+      Ok(format!("{APP_TITLE}/Downloads/{name}"))
     }
   }
 
@@ -36348,6 +36352,7 @@ mod tests {
     let h2 = "00000000-0000-4000-8000-000000000005";
 
     let initial = AccountsStoreFile {
+      avatars: Default::default(),
       version: crate::storage::STORE_VERSION,
       accounts: vec![
         make_test_account(ProviderId::muse(), m1, "m1"),
@@ -36449,6 +36454,7 @@ mod tests {
     logged_out_acc.auth_state = AuthState::LoggedOut;
 
     let initial = AccountsStoreFile {
+      avatars: Default::default(),
       version: crate::storage::STORE_VERSION,
       accounts: vec![valid_acc.clone(), expired_acc.clone(), logged_out_acc.clone()],
       last_committed: None,
@@ -36729,6 +36735,7 @@ mod tests {
     };
 
     let initial = AccountsStoreFile {
+      avatars: Default::default(),
       version: crate::storage::STORE_VERSION,
       accounts: vec![a1, a2],
       last_committed: None,
@@ -37367,6 +37374,7 @@ mod tests {
     };
 
     let initial = AccountsStoreFile {
+      avatars: Default::default(),
       version: crate::storage::STORE_VERSION,
       accounts: vec![a1, a2],
       last_committed: None,
@@ -37521,6 +37529,7 @@ mod tests {
     };
 
     let initial = AccountsStoreFile {
+      avatars: Default::default(),
       version: crate::storage::STORE_VERSION,
       accounts: vec![acc],
       last_committed: None,
@@ -37730,6 +37739,7 @@ mod tests {
     };
 
     let initial = AccountsStoreFile {
+      avatars: Default::default(),
       version: crate::storage::STORE_VERSION,
       accounts: vec![acc],
       last_committed: None,
@@ -38361,6 +38371,7 @@ mod tests {
     };
 
     let initial = AccountsStoreFile {
+      avatars: Default::default(),
       version: crate::storage::STORE_VERSION,
       accounts: vec![a_muse, a_mail, a_hark],
       last_committed: None,

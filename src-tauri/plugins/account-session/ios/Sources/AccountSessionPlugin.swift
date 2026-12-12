@@ -165,9 +165,18 @@ public class AccountSessionPlugin: Plugin {
   private var host: UIViewController?
 
   @objc public override func load(webview: WKWebView) {
-    DispatchQueue.main.async {
+    DispatchQueue.main.async { self.attachRoot(to: webview) }
+  }
+
+  @MainActor private func attachRoot(to webview: WKWebView) {
+      guard self.host == nil else { return }
       let parent: UIViewController? = self.manager.viewController
-      guard let parent = parent, self.host == nil else { return }
+      guard let parent = parent ?? webview.window?.rootViewController else {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self, weak webview] in
+          if let webview { self?.attachRoot(to: webview) }
+        }
+        return
+      }
       let controller = UIHostingController(rootView: EnsembleRoot().environmentObject(EnsembleStore.shared))
       self.host = controller
       parent.addChild(controller)
@@ -187,7 +196,6 @@ public class AccountSessionPlugin: Plugin {
         controller.view.trailingAnchor.constraint(equalTo: container.trailingAnchor)
       ])
       controller.didMove(toParent: parent)
-    }
   }
 
   @objc public func setUiLanguage(_ invoke: Invoke) {

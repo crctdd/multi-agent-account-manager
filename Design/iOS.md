@@ -18,9 +18,9 @@
 
 原有横向按钮和筛选栏在小屏争用空间。常用操作进入系统工具栏，条件筛选放在菜单里。保留搜索与最近消息。用账号品牌头像和额度指示区分同平台的多个身份，仅在需要时展开详情。
 
-窄屏 [会话列表 → 会话 → 详情]   宽屏 [会话列表 | 会话 → 详情]
+会话 [会话列表 → 会话 → 详情]
 底栏 [会话 | 账号 | 工具 | 设置]
 
-使用系统标题、正文和辅助文字及等宽数字，系统背景与语义色，强调色取自 E 的蓝紫色。保持 Dynamic Type 和系统转场。品牌图只做身份标识。交互图标使用 SF Symbols。
+使用系统标题、正文和辅助文字及等宽数字，系统背景与语义色，默认主题「晴空」采用 #3ECEFE → #00D0FD → #47E9FE 渐变。另有鸢尾、薄荷、蔷薇、琥珀四种主题。浅色模式加深文字和按钮的着色。iOS 26 及以上由系统提供液态玻璃，输入栏等悬浮控件使用 regular 玻璃。iOS 16–18 使用系统材质，减少透明度时使用不透明背景。保持 Dynamic Type 和系统转场。品牌图只做身份标识。交互图标使用 SF Symbols。
 
 参考 apple-design 中的 layout.md › Visual hierarchy、tab-bars.md › Best practices、typography.md › Ensuring legibility、accessibility.md › Mobility、sheets.md › Best practices。以上为迁移范围，编译通过不代表真机验收。
