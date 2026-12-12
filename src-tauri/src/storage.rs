@@ -2826,6 +2826,12 @@ fn migrate_from_value(root: Value) -> Result<(AccountsStoreFile, bool), String> 
   ))
 }
 
+#[cfg(any(target_os = "ios", all(test, unix)))]
+pub(crate) mod local_backup;
+#[cfg(target_os = "ios")]
+pub use local_backup::{load_or_migrate_store, save_store_atomic};
+
+#[cfg(not(target_os = "ios"))]
 pub fn save_store_atomic(path: &Path, store: &AccountsStoreFile) -> Result<(), String> {
   if let Some(parent) = path.parent() {
     fs::create_dir_all(parent).map_err(|e| format!("创建配置目录失败: {e}"))?;
@@ -2853,6 +2859,7 @@ pub fn save_store_atomic(path: &Path, store: &AccountsStoreFile) -> Result<(), S
   })
 }
 
+#[cfg(not(target_os = "ios"))]
 pub fn load_or_migrate_store(path: &Path) -> LoadedAccountsStore {
   if !path.exists() {
     return LoadedAccountsStore {

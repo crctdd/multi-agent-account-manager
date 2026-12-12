@@ -27,6 +27,51 @@ final class ThemeTests: XCTestCase {
     capture("settings-iris")
   }
 
+  @MainActor
+  func testLocalBackup() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchEnvironment["PREVIEW_PAGE"] = "backup"
+    app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+    app.launch()
+    let save = app.buttons["backup.save"].firstMatch
+    let restore = app.buttons["backup.restore"].firstMatch
+    let clear = app.buttons["backup.clear"].firstMatch
+    XCTAssertTrue(save.waitForExistence(timeout: 12), app.debugDescription)
+    if !clear.isHittable && clear.frame.maxY > app.frame.maxY - 90 { app.swipeUp() }
+    XCTAssertFalse(restore.isEnabled)
+    XCTAssertFalse(clear.isEnabled)
+    func confirm(_ button: XCUIElement, _ choice: String, _ shot: String? = nil) {
+      button.tap()
+      let dialog = app.alerts.firstMatch
+      XCTAssertTrue(dialog.waitForExistence(timeout: 5), app.debugDescription)
+      XCTAssertTrue(dialog.buttons["取消"].exists)
+      if let shot { capture(shot) }
+      dialog.buttons[choice].tap()
+      XCTAssertTrue(dialog.waitForNonExistence(timeout: 5))
+    }
+    confirm(save, "取消", "quick-confirm")
+    XCTAssertFalse(restore.isEnabled)
+    confirm(save, "备份")
+    let date = XCTNSPredicateExpectation(
+      predicate: NSPredicate(
+        format: "value MATCHES %@", "[0-9]{4}-[0-9]{2}-[0-9]{2} / [0-9]{2}:[0-9]{2}"), object: save)
+    XCTAssertEqual(XCTWaiter.wait(for: [date], timeout: 6), .completed)
+    XCTAssertTrue(restore.isEnabled && clear.isEnabled)
+    Thread.sleep(forTimeInterval: 4.2)
+    capture("quick-saved")
+    confirm(save, "覆盖")
+    confirm(restore, "取消", "quick-restore")
+    confirm(restore, "恢复")
+    confirm(clear, "取消", "quick-clear")
+    XCTAssertTrue(restore.isEnabled)
+    confirm(clear, "清除")
+    let disabled = XCTNSPredicateExpectation(
+      predicate: NSPredicate(format: "enabled == NO"), object: restore)
+    XCTAssertEqual(XCTWaiter.wait(for: [disabled], timeout: 6), .completed)
+    XCTAssertFalse(clear.isEnabled)
+  }
+
   private func capture(_ name: String) {
     let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
     shot.name = name

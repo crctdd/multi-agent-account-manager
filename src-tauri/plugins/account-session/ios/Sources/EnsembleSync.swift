@@ -100,6 +100,13 @@ struct SyncPanel: View {
           }.disabled(noSelection)
           Button("导入备份") { importFile = true }
         }
+        QuickBackupSection {
+          all = true
+          selection.removeAll()
+          incoming = ""
+          pin = ""
+          load()
+        }
       } else if transfer == 1 {
         local
       } else {

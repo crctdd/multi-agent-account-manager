@@ -184,7 +184,7 @@ enum Page: Hashable {
       UserDefaults.standard.set(stamps, forKey: "read")
     }
     let hint = next.text("notice")
-    if !hint.isEmpty && hint != lastNotice { toast(hint) }
+    if !next.flag("storageProtected") && !hint.isEmpty && hint != lastNotice { toast(hint) }
     lastNotice = hint
   }
   func receive(_ id: Int64, _ json: Record) {

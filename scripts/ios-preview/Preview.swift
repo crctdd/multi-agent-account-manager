@@ -11,7 +11,28 @@ struct PreviewApp: App {
     defaults.set(target == "dark" ? Palette.iris.rawValue : Palette.sky.rawValue, forKey: "palette")
     defaults.removeObject(forKey: "read")
     let store = EnsembleStore.shared
-    store.start { id, _ in
+    defaults.removeObject(forKey: "mockBackup")
+    store.start { id, input in
+      let data = Data(String(cString: input).utf8)
+      if let command = try? JSONSerialization.jsonObject(with: data) as? [Any],
+        command.first as? String == "manage_local_backup",
+        let args = command.last as? Fields
+      {
+        let defaults = UserDefaults.standard
+        switch args["action"] as? String {
+        case "save": defaults.set(Int(Date().timeIntervalSince1970 * 1000), forKey: "mockBackup")
+        case "clear": defaults.removeObject(forKey: "mockBackup")
+        default: break
+        }
+        let stamp = defaults.integer(forKey: "mockBackup")
+        let status: Fields = [
+          "exists": stamp > 0, "savedAt": stamp, "available": true,
+          "automatic": ProcessInfo.processInfo.environment["PREVIEW_PAGE"] == "recovery",
+        ]
+        let result = try! JSONSerialization.data(withJSONObject: ["result": status])
+        String(decoding: result, as: UTF8.self).withCString { ensembleReceive(id, $0) }
+        return
+      }
       #"{"result":null}"#.withCString { ensembleReceive(id, $0) }
     }
     let names = [("cue", "Cue"), ("dot", "ChatGPT"), ("xiaodou", "豆包"), ("hark", "Hark")]
@@ -41,7 +62,7 @@ struct PreviewApp: App {
       0,
       Record([
         "accounts": target == "empty" ? [] : accounts, "providers": providers,
-        "cueDirectChats": chats, "settings": Fields(),
+        "cueDirectChats": chats, "settings": Fields(), "storageProtected": target == "recovery",
       ]))
     switch target {
     case "chat", "dark": store.chats = [.chat("cue:cue")]
@@ -51,6 +72,7 @@ struct PreviewApp: App {
     case "add-dot": store.chats = [.add("dot")]
     case "login": store.chats = [.login("cue:cue")]
     case "settings", "english": store.tab = 3
+    case "backup": store.chats = [.sync]
     case "tools": store.tab = 2
     default: break
     }

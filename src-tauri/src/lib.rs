@@ -60,6 +60,16 @@ struct TrayItems {
   quit: tauri::menu::MenuItem<tauri::Wry>,
 }
 
+#[cfg(target_os = "ios")]
+async fn manage_local_backup(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  action: String,
+  preferences: Option<storage::local_backup::Preferences>,
+) -> Result<serde_json::Value, String> {
+  mgr.manage_local_backup(&app, &action, preferences).await
+}
+
 #[tauri::command]
 async fn get_manager_state(mgr: State<'_, Arc<SessionManager>>) -> Result<ManagerSnapshot, String> {
   Ok(mgr.get_snapshot().await)

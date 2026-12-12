@@ -24,7 +24,7 @@ app="$work/Derived/Build/Products/Debug-iphonesimulator/Preview.app"
 wait "$boot"
 xcrun simctl install "$device" "$app"
 marker="$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/ready"
-for page in empty inbox accounts tools settings chat dark english add-cue add-dot add-hark login; do
+for page in empty inbox accounts tools settings chat dark english add-cue add-dot add-hark login backup recovery; do
   SIMCTL_CHILD_PREVIEW_PAGE=$page xcrun simctl launch --terminate-running-process "$device" "$bundle" -AppleLanguages '(zh-Hans)'
   for i in {1..25}; do
     if test -s "$marker"; then break; fi
@@ -44,7 +44,7 @@ import json,sys,subprocess
 folder=Path(sys.argv[1])
 for case in json.loads((folder/"manifest.json").read_text()):
     for shot in case["attachments"]:
-        for name in ["theme-menu","settings-iris"]:
+        for name in ["theme-menu","settings-iris","quick-confirm","quick-saved","quick-restore","quick-clear"]:
             if name in shot.get("suggestedHumanReadableName",""):
                 subprocess.run(["sips","-s","format","png",str(folder/shot["exportedFileName"]),"--out",f"screens/{name}.png"],check=True)
 PYTEST

@@ -70,6 +70,8 @@ struct EnsembleRoot: View {
           ProgressView()
           if store.loadFailed { Button("重试") { store.perform("get_manager_state") } }
         }
+      } else if store.state.flag("storageProtected") {
+        ConfigurationRecovery()
       } else {
         TabView(selection: $store.tab) {
           NavigationStack(path: $store.chats) {

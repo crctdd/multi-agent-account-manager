@@ -5177,6 +5177,8 @@ pub struct AccountPageError {
 #[serde(rename_all = "camelCase")]
 pub struct ManagerSnapshot {
   #[cfg(target_os = "ios")]
+  pub storage_protected: bool,
+  #[cfg(target_os = "ios")]
   pub avatars: crate::storage::AvatarMap,
   pub platform: &'static str,
   pub providers: Vec<ProviderInfo>,
@@ -6491,6 +6493,91 @@ impl SessionManager {
   }
 
   #[cfg(target_os = "ios")]
+  pub(crate) async fn manage_local_backup(
+    self: &Arc<Self>,
+    app: &AppHandle,
+    action: &str,
+    preferences: Option<crate::storage::local_backup::Preferences>,
+  ) -> Result<serde_json::Value, String> {
+    use crate::storage::local_backup as backup;
+    let restoring = matches!(action, "quick" | "automatic" | "reset");
+    let sync_guard = if restoring {
+      Some(self.webdav_sync_lock.try_lock().map_err(|_| "正在同步，请稍后再恢复")?)
+    } else {
+      None
+    };
+    let mut locked = self.inner.lock().await;
+    let path = locked.store_path.clone();
+    match action {
+      "status" => return Ok(backup::status(&path)),
+      "save" => {
+        backup::quick_save(&path, preferences.ok_or("缺少界面设置")?)?;
+        return Ok(backup::status(&path));
+      }
+      "clear" => {
+        backup::clear(&path)?;
+        return Ok(backup::status(&path));
+      }
+      "quick" | "automatic" | "reset" => {}
+      _ => return Err("未知备份操作".into()),
+    }
+    let busy = locked.store.group_chats.iter().flat_map(|g| g.messages.iter())
+      .chain(locked.store.cue_direct_chats.iter().flat_map(|c| c.messages.iter()))
+      .any(|m| matches!(m.status, GroupReplyStatus::Queued | GroupReplyStatus::Sending | GroupReplyStatus::Streaming));
+    if busy || !locked.in_flight_protocol_muse.is_empty()
+      || self.direct_inflight_cancels.lock().map_or(true, |m| !m.is_empty())
+      || locked.lan_sync_cancel.is_some() || locked.active_relay_drop.is_some()
+      || locked.dot_browser_waiting_uuid.is_some() || locked.cue_browser_waiting_uuid.is_some()
+      || locked.hark_browser_waiting_uuid.is_some() {
+      return Err("请先结束对话、授权或分享，再恢复配置".into());
+    }
+    let (store, prefs) = backup::restore(&path, action)?;
+    let next_seq = self.current_seq.fetch_add(1, Ordering::SeqCst) + 1;
+    self.hide_foreground_slot(app, next_seq, &mut locked).await;
+    self.self_hosted_rt.stop();
+    if let Ok(mut map) = self.cue_listeners.lock() {
+      for (_, tx) in map.drain() { let _ = tx.send(true); }
+    }
+    for watchers in [&self.group_cue_watchers, &self.dot_followup_watchers] {
+      if let Ok(mut map) = watchers.lock() {
+        for (_, (_, tx)) in map.drain() { let _ = tx.send(true); }
+      }
+    }
+    crate::providers::sync_custom_providers(&store.custom_providers);
+    self.auto_approve.store(store.settings.auto_approve, Ordering::SeqCst);
+    locked.selected_provider_id = store.last_committed.as_ref()
+      .map(|k| k.provider_id.clone()).unwrap_or_else(ProviderId::muse);
+    locked.store = store;
+    locked.active_group_id = None;
+    locked.conflicts.clear();
+    locked.last_active_per_provider.clear();
+    locked.account_page_errors.clear();
+    locked.cookie_identity_hints.clear();
+    locked.recent_synced_cookie_keys.clear();
+    locked.group_context_synced.clear();
+    locked.group_member_last_seen_msg.clear();
+    locked.group_channel_last_account.clear();
+    locked.account_last_assigned_ms.clear();
+    locked.account_cooldown_until_ms.clear();
+    locked.recent_muse_activity_ms.clear();
+    locked.remote_hosts.clear();
+    locked.pending_open_urls.clear();
+    locked.notice = None;
+    self.auth_sync_push_seq.fetch_add(1, Ordering::SeqCst);
+    self.last_pushed_mutation_version.store(self.store_mutation_version.load(Ordering::SeqCst), Ordering::SeqCst);
+    let webdav = locked.store.settings.webdav.clone();
+    drop(locked);
+    drop(sync_guard);
+    if let Err(err) = self.sync_singbox_runtime(app).await {
+      self.inner.lock().await.notice = Some(err);
+    }
+    self.self_hosted_rt.sync_with_config(Arc::clone(self), app.clone(), webdav);
+    let snap = self.get_snapshot().await;
+    self.emit_snapshot(app, &snap);
+    Ok(serde_json::json!({"snapshot":snap,"preferences":prefs}))
+  }
+
+  #[cfg(target_os = "ios")]
   pub(crate) async fn set_avatar(&self, key: String, jpeg: String) -> Result<serde_json::Value, String> {
     let mut locked = self.inner.lock().await;
     if !Self::valid_avatar(&key, &jpeg, &locked.store.accounts, &locked.store.external_agents) {
@@ -6914,6 +7001,8 @@ impl SessionManager {
     ManagerSnapshot {
       #[cfg(target_os = "ios")]
       avatars: locked.store.avatars.clone(),
+      #[cfg(target_os = "ios")]
+      storage_protected: crate::storage::local_backup::protected(&locked.store_path),
       platform: current_platform_name(),
       providers,
       accounts: locked.store.accounts.clone(),
