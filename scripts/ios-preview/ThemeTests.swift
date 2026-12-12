@@ -2,9 +2,33 @@ import XCTest
 
 final class ThemeTests: XCTestCase {
   @MainActor
+  func testLegacyConversationNavigation() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchEnvironment["PREVIEW_IOS15"] = "1"
+    app.launchEnvironment["PREVIEW_PAGE"] = "inbox"
+    app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+    app.launch()
+    let row = app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "Cue")).firstMatch
+    XCTAssertTrue(row.waitForExistence(timeout: 30), app.debugDescription)
+    row.tap()
+    let editor = app.textViews.firstMatch
+    XCTAssertTrue(editor.waitForExistence(timeout: 15), app.debugDescription)
+    editor.tap()
+    editor.typeText("Ensemble 15")
+    XCTAssertEqual(editor.value as? String, "Ensemble 15")
+    app.navigationBars.buttons.element(boundBy: 0).tap()
+    XCTAssertTrue(row.waitForExistence(timeout: 15))
+    row.tap()
+    XCTAssertTrue(editor.waitForExistence(timeout: 15))
+    XCTAssertEqual(editor.value as? String, "Ensemble 15")
+  }
+
+  @MainActor
   func testThemeMenu() {
     continueAfterFailure = false
     let app = XCUIApplication()
+    app.launchEnvironment["PREVIEW_IOS15"] = "1"
     app.launchEnvironment["PREVIEW_PAGE"] = "settings"
     app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
     app.launch()
@@ -31,6 +55,7 @@ final class ThemeTests: XCTestCase {
   func testLocalBackup() {
     continueAfterFailure = false
     let app = XCUIApplication()
+    app.launchEnvironment["PREVIEW_IOS15"] = "1"
     app.launchEnvironment["PREVIEW_PAGE"] = "backup"
     app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
     app.launch()

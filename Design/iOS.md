@@ -1,11 +1,11 @@
-# Ensemble · iOS 16+
+# Ensemble · iOS 15+
 
 以原版 b2ad730 为对照。SwiftUI 负责所有应用界面。Tauri 只提供 Rust 运行时及移动插件所需的宿主。网站由 WebKit 显示，相机使用 AVFoundation。应用标识 com.crctdd.ensemble。旧应用的独立沙盒不能直接访问，先导出加密备份，再导入。
 
 ## 迁移核对表
 
 - 会话与账号：搜索、平台筛选、未读、排序、额度与重置、登录态、冲突处理，切换、增删改、重载与清理。
-- 登录：网页隔离、Cookie、Hark、Cue 授权和角色、小豆扫码短信与 SSO、Dot 回调。保留 iOS 16 Cookie 与 17+ 独立资料。
+- 登录：网页隔离、Cookie、Hark、Cue 授权和角色、小豆扫码短信与 SSO、Dot 回调。保留 iOS 15–16 Cookie 与 17+ 独立资料。
 - 对话：流式、重试、取消、审批、主题、Markdown、附件预览保存、引用、历史与导出。
 - 群组：成员和角色、自动路由、四种流程、指挥、上下文、技能、重置绑定和话题。
 - 工具：外部 API、远程 CLI、内置模型、笔记与撤销、提示词、自定义站点、站点适配、协议记录。
@@ -21,7 +21,7 @@
 会话 [会话列表 → 会话 → 详情]
 底栏 [会话 | 账号 | 工具 | 设置]
 
-使用系统标题、正文和辅助文字及等宽数字，系统背景与语义色，默认主题「晴空」采用 #3ECEFE → #00D0FD → #47E9FE 渐变。另有鸢尾、薄荷、蔷薇、琥珀四种主题。浅色模式加深文字和按钮的着色。iOS 26 及以上由系统提供液态玻璃，输入栏等悬浮控件使用 regular 玻璃。iOS 16–18 使用系统材质，减少透明度时使用不透明背景。保持 Dynamic Type 和系统转场。品牌图只做身份标识。交互图标使用 SF Symbols。
+使用系统标题、正文和辅助文字及等宽数字，系统背景与语义色，默认主题「晴空」采用 #3ECEFE → #00D0FD → #47E9FE 渐变。另有鸢尾、薄荷、蔷薇、琥珀四种主题。浅色模式加深文字和按钮的着色。iOS 26 及以上由系统提供液态玻璃，输入栏等悬浮控件使用 regular 玻璃。iOS 15–18 使用系统材质，减少透明度时使用不透明背景。保持 Dynamic Type 和系统转场。品牌图只做身份标识。交互图标使用 SF Symbols。
 
 参考 apple-design 中的 layout.md › Visual hierarchy、tab-bars.md › Best practices、typography.md › Ensuring legibility、accessibility.md › Mobility、sheets.md › Best practices。以上为迁移范围，编译通过不代表真机验收。
 
@@ -34,6 +34,12 @@
 独立配置的内置模型通过 HTTPS 访问。CLI 任务由已连接的电脑执行。同步与备份统一从设置进入。
 
 设计参考 apple-design 的 search-fields.md、lists-and-tables.md 和 menus.md 中的 Best practices。
+
+## iOS 15 兼容
+
+此分支最低支持 iOS 15.0，保留 Ensemble 的应用标识和原来的本机存储路径。iOS 15 使用单栏 NavigationView、系统相册与分享面板、可换行的 TextEditor 和横向滚动表格，保留系统底栏。iOS 16 起使用 NavigationStack 和原生多行文本框。iOS 26 起提供系统玻璃材质。
+
+推送到 Ensemble-ios15 后，云端按 iOS 15.0 编译并核对 Info.plist 与主程序的 Mach-O 最低版本。预览工程可在新版模拟器上切换到兼容界面，测试导航、草稿、主题和备份。该开关不进入正式包，预览也无法替代 iOS 15 真机验证。
 
 ## 本机备份
 

@@ -5,6 +5,10 @@ import SwiftUI
 struct PreviewApp: App {
   @MainActor init() {
     let target = ProcessInfo.processInfo.environment["PREVIEW_PAGE"] ?? "inbox"
+    #if ENSEMBLE_PREVIEW
+      precondition(
+        InterfaceVersion.legacy == (ProcessInfo.processInfo.environment["PREVIEW_IOS15"] == "1"))
+    #endif
     let defaults = UserDefaults.standard
     defaults.set(target == "english" ? "en" : "zh-CN", forKey: "language")
     defaults.set(["dark", "sms-dark"].contains(target) ? "dark" : "system", forKey: "appearance")
@@ -170,7 +174,8 @@ struct PreviewApp: App {
           else { fatalError("No window") }
           precondition(window.bounds.width > 0 && window.rootViewController != nil)
           try! Data("ready".utf8).write(
-            to: URL.documentsDirectory.appendingPathComponent("ready"), options: .atomic)
+            to: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+              .appendingPathComponent("ready"), options: .atomic)
         }
     }
   }

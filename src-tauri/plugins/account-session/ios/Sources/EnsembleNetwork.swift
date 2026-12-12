@@ -20,7 +20,7 @@ struct NetworkPanel: View {
             ?? []
         }
         ForEach(checks) { r in
-          NavigationLink(value: Page.edit(r.key)) {
+          PageLink(value: Page.edit(r.key)) {
             VStack(alignment: .leading) {
               Text(store.person(r.key).name)
               Text(r.text("message")).font(.caption).foregroundStyle(.secondary)
@@ -60,14 +60,14 @@ struct PoolEditor: View {
       Section {
         TextField("名称", text: $form.field("name"))
         TextField("时区", text: $form.field("timezone")).urlInput()
-        TextField("代理地址，每行一个", text: $form.field("manual"), axis: .vertical).lineLimit(2...8)
-          .autocorrectionDisabled().textInputAutocapitalization(.never)
+        MultilineField("代理地址，每行一个", text: $form.field("manual"), lines: 2...8)
+          .disableAutocorrection(true).textInputAutocapitalization(.never)
         Toggle("动态代理", isOn: $form.field("dynamicRotating", false))
         Toggle("绕过 TUN", isOn: $form.field("bypassTun", true))
         Toggle("IPv6", isOn: $form.field("enableIpv6", false))
       }
       Section("订阅") {
-        TextField("订阅地址或配置", text: $form.field("subscriptionUrl"), axis: .vertical).urlInput()
+        MultilineField("订阅地址或配置", text: $form.field("subscriptionUrl")).urlInput()
         ActionButton("更新节点") {
           guard
             let result = await store.run(
@@ -106,8 +106,8 @@ struct PoolEditor: View {
           tests = await store.run("test_proxy_pool", config)?.list("result") ?? []
         }
         ForEach(Array(tests.enumerated()), id: \.offset) { i, result in
-          LabeledContent(
-            result.text("proxy", "节点 \(i+1)"),
+          ValueRow(
+            verbatim: result.text("proxy", "节点 \(i+1)"),
             value: result.flag("ok") ? "\(result.int("latencyMs")) ms" : result.text("message"))
         }
       }

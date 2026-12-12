@@ -1,8 +1,8 @@
-name: Ensemble iOS
+name: Ensemble iOS 15
 
 on:
   push:
-    branches: [ensemble]
+    branches: [Ensemble-ios15]
   workflow_dispatch:
 
 permissions:
@@ -20,14 +20,14 @@ jobs:
     env:
       IPA_PATH: src-tauri/target/ios/account-manager-ios-unsigned.ipa
       HOMEBREW_NO_AUTO_UPDATE: "1"
-      IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+      IPHONEOS_DEPLOYMENT_TARGET: "15.0"
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Type-check SwiftUI on iOS 16
+      - name: Type-check SwiftUI on iOS 15
         run: |
-          xcrun swiftc -typecheck -whole-module-optimization -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" -target arm64-apple-ios16.0 \
+          xcrun swiftc -typecheck -whole-module-optimization -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" -target arm64-apple-ios15.0 \
             src-tauri/plugins/account-session/ios/Sources/Ensemble*.swift
       - uses: actions/setup-node@v6
         with:
@@ -86,7 +86,7 @@ jobs:
           identifier=$(plutil -extract CFBundleIdentifier raw "$plist")
           version=$(plutil -extract CFBundleShortVersionString raw "$plist")
           minimum=$(plutil -extract MinimumOSVersion raw "$plist")
-          [[ "$identifier" == com.crctdd.ensemble && "$minimum" == 16.0 ]]
+          [[ "$identifier" == com.crctdd.ensemble && "$minimum" == 15.0 ]]
           [[ "$(plutil -extract CFBundleDisplayName raw "$plist")" == Ensemble ]]
           for name in Ensemble AppIcon60x60@2x AppIcon60x60@3x AppIcon76x76@2x~ipad AppIcon83.5x83.5@2x~ipad; do
             test -s "$app/$name.png"
@@ -98,6 +98,8 @@ jobs:
           xcrun otool -L "$app/$executable" > "$check_dir/libraries.txt"
           grep -Fq 'SwiftUI.framework' "$check_dir/libraries.txt"
           xcrun lipo "$app/$executable" -verify_arch arm64
+          xcrun vtool -show-build "$app/$executable" | tee "$check_dir/build-version.txt"
+          grep -Eq 'minos[[:space:]]+15\.0(\.0)?$' "$check_dir/build-version.txt"
           {
             echo "### iOS $version (unsigned, arm64)"
             echo "Bundle ID: $identifier"

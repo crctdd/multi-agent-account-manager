@@ -1,4 +1,3 @@
-import PhotosUI
 import QuickLook
 import SwiftUI
 import UniformTypeIdentifiers
@@ -32,12 +31,12 @@ struct Chat: View {
   @State private var searching = false
   @State private var files = false
   @State private var photos = false
-  @State private var selection: [PhotosPickerItem] = []
   @State private var uploads: [Upload] = []
   @State private var sending = false
   @State private var reply: Record?
   @State private var targets = Set<String>()
   @State private var channels = Set<String>()
+  @State private var menuPages = [Page]()
   @State private var historyOpen = false
   @State private var follow = true
   @FocusState private var focused: Bool
@@ -62,7 +61,7 @@ struct Chat: View {
         }.padding(.horizontal)
       }
       if !a.group && !a.isExternal && a.text("authState") != "authenticated" {
-        NavigationLink(value: Page.login(key)) { Label("登录账号", systemImage: "person.crop.circle") }
+        PageLink(value: Page.login(key)) { Label("登录账号", systemImage: "person.crop.circle") }
           .padding()
       }
       if store.desktop.flag("active") {
@@ -76,7 +75,8 @@ struct Chat: View {
     .safeAreaInset(edge: .bottom, spacing: 0) { composer }
     .navigationTitle(a.name).navigationBarTitleDisplayMode(.inline)
     .toolbar { ToolbarItem(placement: .primaryAction) { options } }
-    .toolbar(.hidden, for: .tabBar)
+    .hideTabBarIfSupported()
+    .chatMenuRoutes($menuPages)
     .onAppear {
       appeared = true
       if let saved = store.drafts[key] { apply(saved) }
@@ -109,24 +109,16 @@ struct Chat: View {
         }
       }
     }
-    .photosPicker(
-      isPresented: $photos, selection: $selection, maxSelectionCount: max(1, 6 - uploads.count),
-      matching: .any(of: [.images, .videos])
-    )
-    .onChange(of: selection) { chosen in
-      if chosen.isEmpty { return }
-      Task {
-        for item in chosen {
-          do {
-            let ext = item.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg"
-            if let data = try await item.loadTransferable(type: Data.self) {
-              append("附件\(uploads.count+1)." + ext, data)
-            }
-          } catch { store.toast(error.localizedDescription) }
+    .modifier(
+      MediaPicker(presented: $photos, limit: max(1, 6 - uploads.count)) { data, type in
+        guard let data else {
+          store.toast("无法读取附件")
+          return
         }
-        selection = []
-      }
-    }
+        let ext = type?.preferredFilenameExtension ?? "jpg"
+        append(
+          localized("附件") + "\(uploads.count + 1)." + ext, data, mimeType: type?.preferredMIMEType)
+      })
   }
   var composition: ConversationDraft {
     ConversationDraft(
@@ -195,7 +187,7 @@ struct Chat: View {
             if highlighted == nil { follow = true }
           }
         }.padding()
-      }.scrollDismissesKeyboard(.interactively)
+      }.dismissKeyboardOnScroll()
         .simultaneousGesture(
           DragGesture().onChanged { if $0.translation.height > 12 { follow = false } }
         )
@@ -232,8 +224,8 @@ struct Chat: View {
   }
   var options: some View {
     Menu {
-      Go("详情", "info.circle", a.group ? .group(a.id) : .account(key))
-      if a.pid == "cue" && !a.group { Go("切换角色", "person.2", .roles(key)) }
+      MenuDestination("详情", "info.circle", a.group ? .group(a.id) : .account(key))
+      if a.pid == "cue" && !a.group { MenuDestination("切换角色", "person.2", .roles(key)) }
       Button {
         searching = true
       } label: {
@@ -381,7 +373,7 @@ struct Chat: View {
       HStack(alignment: .bottom, spacing: 0) {
         more
         if a.group { destination }
-        TextField("发消息", text: $draft, axis: .vertical).focused($focused).lineLimit(1...6).padding(
+        MultilineField("发消息", text: $draft, lines: 1...6).focused($focused).padding(
           .vertical, 11)
         Button {
           send()
@@ -424,7 +416,7 @@ struct TopicHistory: View {
   let key: String
   @State var query = ""
   var body: some View {
-    NavigationStack {
+    SheetNavigation {
       let a = store.person(key)
       let topics = store.history(a).list("archivedTopics")
       List {

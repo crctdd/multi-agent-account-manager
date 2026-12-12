@@ -1,7 +1,7 @@
 name: SwiftUI previews
 on:
   push:
-    branches: [ensemble]
+    branches: [Ensemble-ios15]
     paths:
       - 'scripts/ios-preview/**'
       - 'src-tauri/plugins/account-session/ios/Sources/Ensemble*.swift'
@@ -12,8 +12,8 @@ permissions:
   contents: read
 jobs:
   previews:
-    runs-on: ${{ github.run_attempt == '1' && 'macos-26' || 'macos-26-intel' }}
-    timeout-minutes: 30
+    runs-on: ${{ github.run_attempt == '1' && 'macos-26-intel' || 'macos-26' }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:

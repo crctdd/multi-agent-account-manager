@@ -57,9 +57,9 @@ case "$1" in
   ios)
     export GOOS=ios
     case "$3" in
-      aarch64-apple-ios) export GOARCH=arm64; triple=arm64-apple-ios16.0; sdk=iphoneos ;;
-      aarch64-apple-ios-sim) export GOARCH=arm64; triple=arm64-apple-ios16.0-simulator; sdk=iphonesimulator ;;
-      x86_64-apple-ios) export GOARCH=amd64; triple=x86_64-apple-ios16.0-simulator; sdk=iphonesimulator ;;
+      aarch64-apple-ios) export GOARCH=arm64; triple=arm64-apple-ios15.0; sdk=iphoneos ;;
+      aarch64-apple-ios-sim) export GOARCH=arm64; triple=arm64-apple-ios15.0-simulator; sdk=iphonesimulator ;;
+      x86_64-apple-ios) export GOARCH=amd64; triple=x86_64-apple-ios15.0-simulator; sdk=iphonesimulator ;;
       *) echo "不支持的 iOS 架构 $3" >&2; exit 1 ;;
     esac
     export CC="xcrun --sdk $sdk clang"

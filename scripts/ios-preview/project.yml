@@ -1,7 +1,7 @@
 name: Preview
 options:
   deploymentTarget:
-    iOS: '16.0'
+    iOS: '15.0'
 settings:
   SWIFT_VERSION: '5.0'
   GENERATE_INFOPLIST_FILE: YES
@@ -13,6 +13,7 @@ targets:
     sources: [Sources]
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: com.crctdd.ensemble.preview
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) ENSEMBLE_PREVIEW"
       INFOPLIST_KEY_UILaunchScreen_Generation: YES
       MARKETING_VERSION: '0.7.0'
       CURRENT_PROJECT_VERSION: '1'

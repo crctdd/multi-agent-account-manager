@@ -47,7 +47,7 @@ struct AccountEditor: View {
           NodePicker(pool: pool, node: $node)
         }
         TextField("时区，如 Asia/Shanghai", text: $timezone).textInputAutocapitalization(.never)
-          .autocorrectionDisabled()
+          .disableAutocorrection(true)
         ActionButton("测试连接") {
           var params = args
           if !key.isEmpty { params["accountUuid"] = store.person(key).id }
@@ -62,7 +62,7 @@ struct AccountEditor: View {
       }
       if key.isEmpty { Go("添加其他网站", "globe", .sites) }
     }.navigationTitle(key.isEmpty ? "添加账号" : "编辑账号")
-      .toolbar(.hidden, for: .tabBar)
+      .hideTabBarIfSupported()
       .onAppear {
         guard !loaded else { return }
         let a = store.person(key)
@@ -99,7 +99,7 @@ struct AccountEditor: View {
 }
 extension View {
   func urlInput() -> some View {
-    keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+    keyboardType(.URL).textInputAutocapitalization(.never).disableAutocorrection(true)
   }
 }
 struct NodePicker: View {
@@ -300,7 +300,7 @@ struct Roles: View {
       Section(editing.isEmpty ? "新建角色" : "编辑角色") {
         TextField("名称", text: $name)
         TextField("会话 ID（选填）", text: $session)
-        TextField("角色设定", text: $prompt, axis: .vertical).lineLimit(3...10)
+        MultilineField("角色设定", text: $prompt, lines: 3...10)
         ActionButton("保存角色") {
           var args = a.args.plus(["name": name, "rolePrompt": prompt, "sessionUid": session])
           if !editing.isEmpty { args["roleId"] = editing }

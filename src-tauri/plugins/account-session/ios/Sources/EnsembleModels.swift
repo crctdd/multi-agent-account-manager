@@ -86,7 +86,7 @@ struct ModelSettings: View {
           ForEach(store.mobileModels) { model in Text(model.name).tag(model.id) }
         }
         if let model = chosen {
-          LabeledContent("模型", value: model.text("model"))
+          ValueRow("模型", value: model.text("model"))
           Button("进入会话") {
             dismiss()
             store.open(model)

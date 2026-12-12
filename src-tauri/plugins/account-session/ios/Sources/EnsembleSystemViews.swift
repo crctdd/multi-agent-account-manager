@@ -27,7 +27,7 @@ struct BrowserShell: View {
   @AppStorage("appearance") var appearance = "system"
 
   var body: some View {
-    NavigationStack {
+    SheetNavigation {
       ZStack {
         SiteSlot(container: main).accessibilityHidden(state.popup)
         SiteSlot(container: popup).opacity(state.popup ? 1 : 0).allowsHitTesting(state.popup)

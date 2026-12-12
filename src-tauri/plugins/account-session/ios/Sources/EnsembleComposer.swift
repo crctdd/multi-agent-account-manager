@@ -190,7 +190,7 @@ struct NotePicker: View {
   @State var query = ""
   let choose: (String) -> Void
   var body: some View {
-    NavigationStack {
+    SheetNavigation {
       List {
         ForEach(
           store.state.list("notes").filter {

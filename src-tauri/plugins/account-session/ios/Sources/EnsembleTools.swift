@@ -30,7 +30,7 @@ struct NoteList: View {
               .localizedCaseInsensitiveContains(query)
         }
       ) { note in
-        NavigationLink(value: Page.note(note.id)) {
+        PageLink(value: Page.note(note.id)) {
           VStack(alignment: .leading, spacing: 6) {
             HStack {
               if note.flag("pinned") { Image(systemName: "pin.fill").foregroundStyle(.tint) }
@@ -46,7 +46,7 @@ struct NoteList: View {
       if store.state.list("notes").isEmpty { Go("新建笔记", "square.and.pencil", .note("")) }
     }.navigationTitle("笔记").searchable(text: $query)
       .toolbar {
-        NavigationLink(value: Page.note("")) { Label("新建笔记", systemImage: "square.and.pencil") }
+        PageLink(value: Page.note("")) { Label("新建笔记", systemImage: "square.and.pencil") }
       }
   }
 }
@@ -131,7 +131,7 @@ struct Templates: View {
       Section(id.isEmpty ? "新建指令" : "编辑指令") {
         TextField("名称", text: $name)
         TextField("快捷词", text: $shortcut).textInputAutocapitalization(.never)
-        TextField("内容", text: $content, axis: .vertical).lineLimit(3...15)
+        MultilineField("内容", text: $content, lines: 3...15)
         ActionButton("保存") {
           var args: Fields = ["title": name, "shortcut": shortcut, "content": content]
           if !id.isEmpty { args["id"] = id }
@@ -187,8 +187,8 @@ struct Sites: View {
         TextField("名称", text: $name)
         TextField("简称", text: $short)
         TextField("网址", text: $url).urlInput()
-        TextField("允许的域名，每行一个", text: $hosts, axis: .vertical).textInputAutocapitalization(.never)
-          .autocorrectionDisabled()
+        MultilineField("允许的域名，每行一个", text: $hosts).textInputAutocapitalization(.never)
+          .disableAutocorrection(true)
         ActionButton("添加") {
           if await store.run(
             "add_custom_provider",
@@ -236,7 +236,7 @@ struct AdapterEditor: View {
       }
       Section("自定义规则") {
         TextEditor(text: $json).font(.system(.body, design: .monospaced)).frame(minHeight: 260)
-          .autocorrectionDisabled().textInputAutocapitalization(.never)
+          .disableAutocorrection(true).textInputAutocapitalization(.never)
         ActionButton("保存") {
           load(await store.run("save_site_adapter_overrides", ["rawJson": json], success: "已保存"))
         }
@@ -305,11 +305,11 @@ struct ExternalEditor: View {
             Button("Codex CLI") { cli(true) }
           }
           TextField("命令", text: $form.field("command")).urlInput()
-          TextField("参数，每行一个", text: $form.field("arguments"), axis: .vertical)
+          MultilineField("参数，每行一个", text: $form.field("arguments"))
             .textInputAutocapitalization(.never)
           TextField("工作目录", text: $form.field("workdir")).urlInput()
           if !Record(form).text("hostDeviceName").isEmpty {
-            LabeledContent("电脑", value: Record(form).text("hostDeviceName"))
+            ValueRow("电脑", value: Record(form).text("hostDeviceName"))
           }
         }
       } else {

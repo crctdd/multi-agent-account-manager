@@ -143,6 +143,7 @@ enum MarkdownBlock {
 
 struct MarkdownBody: View {
   let text: String
+  @ScaledMetric(relativeTo: .body) private var cellUnit: CGFloat = 18
   private func rich(_ value: String) -> Text {
     let parsed = try? AttributedString(
       markdown: value, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))
@@ -182,18 +183,39 @@ struct MarkdownBody: View {
           Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
     case .table(let rows):
       ScrollView(.horizontal) {
-        Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
-          ForEach(rows.indices, id: \.self) { row in
-            GridRow {
-              ForEach(rows[row].indices, id: \.self) { column in
-                rich(rows[row][column]).font(row == 0 ? .headline : .body)
-                  .frame(maxWidth: 260, alignment: .leading).fixedSize(
-                    horizontal: false, vertical: true)
+        if #available(iOS 16, *), !InterfaceVersion.legacy {
+          Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
+            ForEach(rows.indices, id: \.self) { row in
+              GridRow {
+                ForEach(rows[row].indices, id: \.self) { column in
+                  rich(rows[row][column]).font(row == 0 ? .headline : .body)
+                    .frame(maxWidth: 260, alignment: .leading).fixedSize(
+                      horizontal: false, vertical: true)
+                }
               }
+              if row < rows.count - 1 { Divider().gridCellUnsizedAxes(.horizontal) }
             }
-            if row < rows.count - 1 { Divider().gridCellUnsizedAxes(.horizontal) }
+          }.padding(12)
+        } else {
+          let count = rows.map(\.count).max() ?? 0
+          let widths = (0..<count).map { index in
+            let length = rows.map { $0.indices.contains(index) ? $0[index].count : 0 }.max() ?? 0
+            return CGFloat(min(14, max(4, length))) * cellUnit
           }
-        }.padding(12)
+          VStack(alignment: .leading, spacing: 8) {
+            ForEach(rows.indices, id: \.self) { row in
+              HStack(alignment: .top, spacing: 16) {
+                ForEach(widths.indices, id: \.self) { column in
+                  rich(rows[row].indices.contains(column) ? rows[row][column] : "")
+                    .font(row == 0 ? .headline : .body)
+                    .frame(width: widths[column], alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+              }
+              if row < rows.count - 1 { Divider() }
+            }
+          }.padding(12)
+        }
       }.background(
         Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
     }

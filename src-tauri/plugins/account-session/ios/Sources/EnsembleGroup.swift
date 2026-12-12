@@ -102,7 +102,7 @@ struct GroupEditor: View {
             Toggle("启用", isOn: $skill.enabled)
             TextField("名称", text: $skill.name)
             TextField("简介", text: $skill.description)
-            TextField("内容", text: $skill.content, axis: .vertical).lineLimit(3...12)
+            MultilineField("内容", text: $skill.content, lines: 3...12)
           }
         }.onDelete { skills.remove(atOffsets: $0) }
         Menu("添加技能") {
@@ -160,8 +160,8 @@ struct GroupEditor: View {
   @ViewBuilder func role(_ key: String) -> some View {
     let a = store.person(key)
     DisclosureGroup(store.memberName(Record(key.accountArgs))) {
-      TextField(
-        "职责", text: Binding(get: { roles[key] ?? "" }, set: { roles[key] = $0 }), axis: .vertical)
+      MultilineField(
+        "职责", text: Binding(get: { roles[key] ?? "" }, set: { roles[key] = $0 }))
       if a.pid == "cue" && !key.contains("#") {
         Picker("角色", selection: Binding(get: { bindings[key] ?? "" }, set: { bindings[key] = $0 }))
         {

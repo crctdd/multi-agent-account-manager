@@ -10,6 +10,7 @@ struct MessageRow: View {
   let reply: () -> Void
   let edit: () -> Void
   @State var input = ""
+  @State private var sharing = false
   @State private var resending = false
   var own: Bool { msg.text("role") == "user" }
   var text: String { msg.text("content") }
@@ -68,6 +69,7 @@ struct MessageRow: View {
         }.accessibilityLabel("消息操作")
       }
     }.frame(maxWidth: .infinity, alignment: own ? .trailing : .leading).contextMenu { actions }
+      .sheet(isPresented: $sharing) { MessageShareSheet(text: text) }
   }
   @ViewBuilder var actions: some View {
     Button {
@@ -75,7 +77,15 @@ struct MessageRow: View {
     } label: {
       Label("复制", systemImage: "doc.on.doc")
     }
-    ShareLink(item: text)
+    if #available(iOS 16, *), !InterfaceVersion.legacy {
+      ShareLink(item: text)
+    } else {
+      Button {
+        sharing = true
+      } label: {
+        Label("分享", systemImage: "square.and.arrow.up")
+      }
+    }
     Button("存入笔记") {
       store.perform(
         "upsert_note",

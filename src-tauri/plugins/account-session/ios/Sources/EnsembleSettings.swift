@@ -23,9 +23,18 @@ private struct PreferenceMenu: View {
   @MainActor private static let swatches: [Palette: UIImage] = {
     var images: [Palette: UIImage] = [:]
     for theme in Palette.allCases {
-      let renderer = ImageRenderer(content: Circle().fill(theme.fill).frame(width: 18, height: 18))
-      renderer.scale = 3
-      images[theme] = renderer.uiImage?.withRenderingMode(.alwaysOriginal)
+      let renderer = UIGraphicsImageRenderer(size: CGSize(width: 18, height: 18))
+      images[theme] = renderer.image { canvas in
+        let rect = CGRect(x: 0, y: 0, width: 18, height: 18)
+        UIBezierPath(ovalIn: rect).addClip()
+        let colors = theme.colors.map { UIColor($0).cgColor } as CFArray
+        if let gradient = CGGradient(
+          colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: nil)
+        {
+          canvas.cgContext.drawLinearGradient(
+            gradient, start: CGPoint(x: 0, y: 18), end: CGPoint(x: 18, y: 0), options: [])
+        }
+      }.withRenderingMode(.alwaysOriginal)
     }
     return images
   }()
@@ -49,7 +58,9 @@ private struct PreferenceMenu: View {
         }
       }.pickerStyle(.inline).labelsHidden()
     } label: {
-      LabeledContent {
+      AdaptiveRow {
+        Text(title).foregroundStyle(Color.primary)
+      } trailing: {
         HStack(spacing: 6) {
           if let theme = current.theme {
             Circle().fill(theme.fill).frame(width: 18, height: 18).accessibilityHidden(true)
@@ -58,8 +69,6 @@ private struct PreferenceMenu: View {
           Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.semibold))
             .accessibilityHidden(true)
         }.foregroundStyle(palette.ink)
-      } label: {
-        Text(title).foregroundStyle(Color.primary)
       }.contentShape(Rectangle())
     }
     .buttonStyle(.plain)
@@ -76,7 +85,7 @@ struct Preferences: View {
   @AppStorage("palette") var selected = Palette.sky.rawValue
   @Environment(\.colorScheme) var scheme
   private let repository = URL(
-    string: "https://github.com/crctdd/multi-agent-account-manager/tree/ensemble")!
+    string: "https://github.com/crctdd/multi-agent-account-manager/tree/Ensemble-ios15")!
   var body: some View {
     Form {
       Section("外观") {

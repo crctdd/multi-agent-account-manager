@@ -153,20 +153,15 @@ struct QuickBackupSection: View {
     backup.pending = action
   }
   @ObservedObject var backup: BackupState
-  @Environment(\.dynamicTypeSize) private var size
 
   var body: some View {
     Section("本机备份") {
       Button {
         confirm(.save)
       } label: {
-        let layout =
-          size.isAccessibilitySize
-          ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-          : AnyLayout(HStackLayout(spacing: 8))
-        layout {
+        AdaptiveRow {
           Text("快速备份配置")
-          if !size.isAccessibilitySize { Spacer(minLength: 0) }
+        } trailing: {
           if !backup.date.isEmpty {
             Text(verbatim: backup.date).font(.footnote).monospacedDigit().foregroundStyle(
               Color.secondary

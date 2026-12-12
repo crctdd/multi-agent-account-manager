@@ -19,7 +19,7 @@ struct FilterEditor: View {
   @State var choices: InboxFilters
   let save: (InboxFilters) -> Void
   var body: some View {
-    NavigationStack {
+    SheetNavigation {
       List {
         Section {
           ForEach(choices.sorted(keys), id: \.self) { key in

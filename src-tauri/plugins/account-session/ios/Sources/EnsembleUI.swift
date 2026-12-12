@@ -74,19 +74,16 @@ struct EnsembleRoot: View {
         ConfigurationRecovery()
       } else {
         TabView(selection: $store.tab) {
-          NavigationStack(path: $store.chats) {
-            Inbox().navigationDestination(for: Page.self) { Destination(page: $0) }
-          }.tabItem { Label("会话", systemImage: "bubble.left.and.bubble.right.fill") }.tag(0)
+          TabNavigation(path: $store.chats) { Inbox() }.tabItem {
+            Label("会话", systemImage: "bubble.left.and.bubble.right.fill")
+          }.tag(0)
             .badge(store.sessions.reduce(0) { $0 + store.unread($1) })
-          NavigationStack {
-            DirectoryView().navigationDestination(for: Page.self) { Destination(page: $0) }
-          }.tabItem { Label("账号", systemImage: "person.2.fill") }.tag(1)
-          NavigationStack {
-            Toolkit().navigationDestination(for: Page.self) { Destination(page: $0) }
-          }.tabItem { Label("工具", systemImage: "square.grid.2x2.fill") }.tag(2)
-          NavigationStack {
-            Preferences().navigationDestination(for: Page.self) { Destination(page: $0) }
-          }.tabItem { Label("设置", systemImage: "gearshape.fill") }.tag(3)
+          TabNavigation { DirectoryView() }.tabItem { Label("账号", systemImage: "person.2.fill") }
+            .tag(1)
+          TabNavigation { Toolkit() }.tabItem { Label("工具", systemImage: "square.grid.2x2.fill") }
+            .tag(2)
+          TabNavigation { Preferences() }.tabItem { Label("设置", systemImage: "gearshape.fill") }
+            .tag(3)
         }
       }
     }
@@ -122,7 +119,25 @@ struct Go: View {
     self.icon = icon
     self.page = page
   }
-  var body: some View { NavigationLink(value: page) { Label(title, systemImage: icon) } }
+  var body: some View { PageLink(value: page) { Label(title, systemImage: icon) } }
+}
+struct MenuDestination: View {
+  @Environment(\.menuRoute) private var route
+  let link: Go
+  init(_ title: LocalizedStringKey, _ icon: String, _ page: Page) {
+    link = Go(title, icon, page)
+  }
+  var body: some View {
+    if let route {
+      Button {
+        route(link.page)
+      } label: {
+        Label(link.title, systemImage: link.icon)
+      }
+    } else {
+      link
+    }
+  }
 }
 struct Confirm: View {
   let title: LocalizedStringKey
@@ -290,9 +305,9 @@ struct AddMenu: View {
   }
   var menu: some View {
     Menu {
-      Go("添加账号", "person.badge.plus", .add(""))
-      Go("新建群聊", "person.3", .group(""))
-      Go("添加 API", "plus.rectangle.on.folder", .external(""))
+      MenuDestination("添加账号", "person.badge.plus", .add(""))
+      MenuDestination("新建群聊", "person.3", .group(""))
+      MenuDestination("添加 API", "plus.rectangle.on.folder", .external(""))
     } label: {
       Label("新建", systemImage: "plus")
     }
@@ -377,7 +392,9 @@ struct Inbox: View {
             Label("已读", systemImage: "envelope.open")
           }.tint(palette.ink)
         }
-        .contextMenu { Go("详情", "info.circle", a.group ? .group(a.id) : .account(a.key)) }
+        .contextMenu {
+          MenuDestination("详情", "info.circle", a.group ? .group(a.id) : .account(a.key))
+        }
       }
       if !hits.isEmpty { SearchHits(hits: hits) }
     }.sheet(isPresented: $editingFilters) {

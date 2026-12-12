@@ -1,4 +1,3 @@
-import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -14,7 +13,7 @@ struct DirectoryView: View {
       Section {
         if expanded {
           ForEach(rows, id: \.routeKey) { item in
-            NavigationLink(value: item.group ? Page.group(item.id) : Page.account(item.key)) {
+            PageLink(value: item.group ? Page.group(item.id) : Page.account(item.key)) {
               IdentityRow(a: item)
             }
           }
@@ -60,7 +59,7 @@ struct DirectoryView: View {
     }.navigationTitle("账号").searchable(text: $query, prompt: "搜索账号和群聊")
       .refreshable { await store.run("trigger_quota_sync") }
       .toolbar {
-        ToolbarItem(placement: .navigationBarLeading) { NavigationLink("排序", value: Page.ordering) }
+        ToolbarItem(placement: .navigationBarLeading) { PageLink(value: .ordering) { Text("排序") } }
         ToolbarItem(placement: .primaryAction) { AddMenu() }
       }
   }
@@ -110,7 +109,7 @@ struct Quota: View {
       if !a.text("quotaText").isEmpty { Text(a.text("quotaText")).font(.subheadline) }
       ForEach(["plan", "extra"], id: \.self) { type in
         if !q.text(type + "Label").isEmpty || !q.text(type + "Value").isEmpty {
-          LabeledContent(q.text(type + "Label"), value: q.text(type + "Value"))
+          ValueRow(verbatim: q.text(type + "Label"), value: q.text(type + "Value"))
           if q.data[type + "UsedPercent"] is NSNumber {
             ProgressView(value: Double(max(0, min(q.int(type + "UsedPercent"), 100))), total: 100)
           }
@@ -122,10 +121,10 @@ struct Quota: View {
       if q.data.isEmpty, a.data["quotaPercent"] is NSNumber {
         ProgressView(value: Double(a.int("quotaPercent")), total: 100)
       }
-      LabeledContent(
+      ValueRow(
         "登录状态", value: a.text("authState") == "authenticated" ? localized("已登录") : localized("待登录"))
       if a.int("cookieExpiresAtMs") > 0 {
-        LabeledContent("有效期至", value: dateText(a.int("cookieExpiresAtMs")))
+        ValueRow("有效期至", value: dateText(a.int("cookieExpiresAtMs")))
       }
       if a.flag("cookieSessionOnly") { Text("仅当前会话有效").foregroundStyle(.secondary) }
     }.font(.subheadline).monospacedDigit().padding(.vertical, 4)
@@ -194,7 +193,7 @@ struct UsageView: View {
   }
   @ViewBuilder func details(_ item: AccountHealth) -> some View {
     let a = item.row
-    NavigationLink(value: Page.account(a.key)) {
+    PageLink(value: Page.account(a.key)) {
       VStack(alignment: .leading, spacing: 6) {
         IdentityRow(a: a)
         if !item.problem.isEmpty {
@@ -284,7 +283,6 @@ extension Record {
 struct AvatarControl: View {
   @EnvironmentObject var store: EnsembleStore
   let key: String
-  @State private var photo: PhotosPickerItem?
   @State private var files = false
   @State private var image: Photo?
   @State private var library = false
@@ -327,14 +325,9 @@ struct AvatarControl: View {
         Text("更换头像").font(.subheadline)
       }.frame(maxWidth: .infinity)
     }
-    .photosPicker(isPresented: $library, selection: $photo, matching: .images)
-    .onChange(of: photo) { item in
-      guard let item else { return }
-      Task {
-        load(try? await item.loadTransferable(type: Data.self))
-        photo = nil
-      }
-    }
+    .modifier(
+      MediaPicker(presented: $library, limit: 1, imagesOnly: true) { data, _ in load(data) }
+    )
     .fileImporter(isPresented: $files, allowedContentTypes: [.image]) { result in
       if let url = try? result.get() { load(try? readFile(url, limit: 32 * 1024 * 1024)) }
     }
@@ -362,7 +355,7 @@ struct AvatarCrop: View {
   @State var offset: CGSize = .zero
   @State var start: CGSize = .zero
   var body: some View {
-    NavigationStack {
+    SheetNavigation {
       GeometryReader { geo in
         let side = max(1, min(geo.size.width - 40, geo.size.height - 100))
         let ratio = side / min(image.size.width, image.size.height) * scale
@@ -453,7 +446,9 @@ struct AccountView: View {
           if !a.text("proxyPoolId").isEmpty || !a.text("proxyUrl").isEmpty {
             Button("更换代理会话") { store.perform("rotate_account_proxy_session", a.args) }
           }
-          Confirm("清除账号数据", "eraser") { store.perform("clear_account_data", a.args) }
+          Confirm("清除账号数据", UIImage(systemName: "eraser") == nil ? "trash" : "eraser") {
+            store.perform("clear_account_data", a.args)
+          }
         }
       }
       Confirm("删除账号") {

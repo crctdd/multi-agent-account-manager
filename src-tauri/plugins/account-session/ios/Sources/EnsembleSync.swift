@@ -148,7 +148,7 @@ struct SyncPanel: View {
         }
       )
       .sheet(isPresented: Binding(get: { !code.isEmpty }, set: { if !$0 { closeCode() } })) {
-        NavigationStack {
+        SheetNavigation {
           ScrollView {
             VStack(spacing: 18) {
               QRImage(value: code).privacySensitive()
