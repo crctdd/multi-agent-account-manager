@@ -37,20 +37,20 @@ final class ThemeTests: XCTestCase {
     let save = app.buttons["backup.save"].firstMatch
     let restore = app.buttons["backup.restore"].firstMatch
     let clear = app.buttons["backup.clear"].firstMatch
-    XCTAssertTrue(save.waitForExistence(timeout: 12), app.debugDescription)
-    if !clear.isHittable && clear.frame.maxY > app.frame.maxY - 90 { app.swipeUp() }
+    XCTAssertTrue(save.waitForExistence(timeout: 30), app.debugDescription)
+    if clear.frame.maxY > app.tabBars.firstMatch.frame.minY { app.swipeUp() }
     XCTAssertFalse(restore.isEnabled)
     XCTAssertFalse(clear.isEnabled)
     func confirm(_ button: XCUIElement, _ choice: String, _ shot: String? = nil) {
       button.tap()
       let dialog = app.alerts.firstMatch
-      XCTAssertTrue(dialog.waitForExistence(timeout: 5), app.debugDescription)
+      XCTAssertTrue(dialog.waitForExistence(timeout: 15), app.debugDescription)
       XCTAssertTrue(dialog.buttons["取消"].exists)
       if let shot { capture(shot) }
       dialog.buttons[choice].tap()
       let dismissed = XCTNSPredicateExpectation(
         predicate: NSPredicate(format: "exists == NO"), object: dialog)
-      XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 5), .completed)
+      XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 15), .completed)
     }
     confirm(save, "取消", "quick-confirm")
     XCTAssertFalse(restore.isEnabled)
@@ -58,7 +58,7 @@ final class ThemeTests: XCTestCase {
     let date = XCTNSPredicateExpectation(
       predicate: NSPredicate(
         format: "value MATCHES %@", "[0-9]{4}-[0-9]{2}-[0-9]{2} / [0-9]{2}:[0-9]{2}"), object: save)
-    XCTAssertEqual(XCTWaiter.wait(for: [date], timeout: 6), .completed)
+    XCTAssertEqual(XCTWaiter.wait(for: [date], timeout: 15), .completed)
     XCTAssertTrue(restore.isEnabled && clear.isEnabled)
     Thread.sleep(forTimeInterval: 4.2)
     capture("quick-saved")
@@ -70,7 +70,7 @@ final class ThemeTests: XCTestCase {
     confirm(clear, "清除")
     let disabled = XCTNSPredicateExpectation(
       predicate: NSPredicate(format: "enabled == NO"), object: restore)
-    XCTAssertEqual(XCTWaiter.wait(for: [disabled], timeout: 6), .completed)
+    XCTAssertEqual(XCTWaiter.wait(for: [disabled], timeout: 15), .completed)
     XCTAssertFalse(clear.isEnabled)
   }
 

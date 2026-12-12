@@ -16,7 +16,7 @@ public func prepareArchiveDirectory(_ path: UnsafePointer<CChar>) -> Bool {
   }
 }
 
-private enum BackupAction: String, Identifiable {
+enum BackupAction: String, Identifiable {
   case save, quick, clear, automatic, reset
   var id: String { rawValue }
 
@@ -56,7 +56,7 @@ private enum BackupAction: String, Identifiable {
   }
 }
 
-@MainActor private final class BackupState: ObservableObject {
+@MainActor final class BackupState: ObservableObject {
   @Published var info = Record()
   @Published var pending: BackupAction?
   @Published var busy = false
@@ -118,40 +118,42 @@ private enum BackupAction: String, Identifiable {
 }
 
 struct QuickBackupSection: View {
-  @EnvironmentObject var store: EnsembleStore
-  @StateObject private var backup = BackupState()
-  let restored: () -> Void
+  @ObservedObject var backup: BackupState
+  @Environment(\.dynamicTypeSize) private var size
 
   var body: some View {
     Section("本机备份") {
       Button {
         backup.pending = .save
       } label: {
-        LabeledContent {
-          if !backup.date.isEmpty {
-            Text(backup.date).font(.footnote).monospacedDigit().foregroundStyle(Color.secondary)
-          }
-        } label: {
+        let layout =
+          size.isAccessibilitySize
+          ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+          : AnyLayout(HStackLayout(spacing: 8))
+        layout {
           Text("快速备份配置")
+          if !size.isAccessibilitySize { Spacer(minLength: 0) }
+          if !backup.date.isEmpty {
+            Text(verbatim: backup.date).font(.footnote).monospacedDigit().foregroundStyle(
+              Color.secondary
+            )
+            .layoutPriority(1)
+          }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
       }
-      .accessibilityIdentifier("backup.save")
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel(Text("快速备份配置"))
       .accessibilityValue(Text(verbatim: backup.date))
+      .accessibilityAddTraits(.isButton)
+      .accessibilityIdentifier("backup.save")
       Button("恢复备份配置") { backup.pending = .quick }.disabled(!backup.valid)
         .accessibilityIdentifier("backup.restore")
       Button("清除备份配置", role: .destructive) { backup.pending = .clear }.disabled(!backup.exists)
         .accessibilityIdentifier("backup.clear")
     }
     .disabled(backup.busy || backup.info.data.isEmpty)
-    .task { await backup.refresh(store) }
-    .alert(item: $backup.pending) { action in
-      action.alert(replacing: backup.exists) {
-        Task {
-          if await backup.execute(action, store: store), action == .quick { restored() }
-        }
-      }
-    }
   }
 }
 

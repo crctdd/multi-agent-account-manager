@@ -23,6 +23,7 @@ struct SyncPanel: View {
   @State private var loaded = false
   @State private var registration = false
   @State private var transfer = 0
+  @StateObject private var backup = BackupState()
   @State private var confirmImport = false
   @State private var pullNow = false
   var provider: String { Record(form).text("provider", "webdav") }
@@ -100,13 +101,7 @@ struct SyncPanel: View {
           }.disabled(noSelection)
           Button("导入备份") { importFile = true }
         }
-        QuickBackupSection {
-          all = true
-          selection.removeAll()
-          incoming = ""
-          pin = ""
-          load()
-        }
+        QuickBackupSection(backup: backup)
       } else if transfer == 1 {
         local
       } else {
@@ -136,6 +131,22 @@ struct SyncPanel: View {
         if !loaded {
           load()
           loaded = true
+        }
+      }
+      .task(id: transfer) {
+        if transfer == 0 { await backup.refresh(store) }
+      }
+      .alert(item: $backup.pending) { action in
+        action.alert(replacing: backup.exists) {
+          Task {
+            if await backup.execute(action, store: store), action == .quick {
+              all = true
+              selection.removeAll()
+              incoming = ""
+              pin = ""
+              load()
+            }
+          }
         }
       }
       .sheet(isPresented: Binding(get: { !code.isEmpty }, set: { if !$0 { closeCode() } })) {
