@@ -15,7 +15,7 @@ concurrency:
 jobs:
   ios:
     name: iOS (Unsigned IPA)
-    runs-on: ${{ github.run_attempt == '1' && 'macos-26-intel' || 'macos-26' }}
+    runs-on: ${{ github.run_attempt == '1' && 'macos-26' || 'macos-26-intel' }}
     timeout-minutes: 60
     env:
       IPA_PATH: src-tauri/target/ios/account-manager-ios-unsigned.ipa
@@ -45,11 +45,30 @@ jobs:
           workspaces: ./src-tauri -> target
       - name: Test local backup and recovery
         run: bash scripts/test-ios-backup.sh
+      - name: Check for CocoaPods
+        id: pods
+        run: |
+          if ! command -v pod >/dev/null; then echo "install=true" >> "$GITHUB_OUTPUT"; fi
+      - uses: ruby/setup-ruby@v1
+        if: steps.pods.outputs.install == 'true'
+        with:
+          ruby-version: '3.3'
+      - name: Install CocoaPods
+        if: steps.pods.outputs.install == 'true'
+        run: gem install cocoapods --no-document
       - name: Ensure iOS CLI dependencies
         run: |
-          for pkg in xcodegen libimobiledevice cocoapods; do
-            brew list "$pkg" >/dev/null 2>&1 || brew install "$pkg"
-          done
+          pod --version
+          if ! command -v xcodegen >/dev/null; then
+            archive="$RUNNER_TEMP/xcodegen.zip"
+            curl -fsSL --retry 3 -o "$archive" https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+            echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $archive" | shasum -a 256 -c -
+            unzip -q "$archive" -d "$RUNNER_TEMP/xcodegen"
+            tool=$(find "$RUNNER_TEMP/xcodegen" -type f -name xcodegen -print -quit)
+            test -x "$tool"
+            echo "$(dirname "$tool")" >> "$GITHUB_PATH"
+          fi
+          command -v idevicesyslog >/dev/null || brew install libimobiledevice
       - run: npm ci
       - name: Build unsigned iOS IPA
         run: bash scripts/build-ios-ipa.sh
