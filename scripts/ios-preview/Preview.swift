@@ -9,6 +9,7 @@ struct PreviewApp: App {
     defaults.set(target == "english" ? "en" : "zh-CN", forKey: "language")
     defaults.set(target == "dark" ? "dark" : "light", forKey: "appearance")
     defaults.set(target == "dark" ? Palette.iris.rawValue : Palette.sky.rawValue, forKey: "palette")
+    defaults.removeObject(forKey: "read")
     let store = EnsembleStore.shared
     store.start { id, _ in
       #"{"result":null}"#.withCString { ensembleReceive(id, $0) }

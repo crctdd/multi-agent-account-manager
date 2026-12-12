@@ -61,7 +61,7 @@ struct Preferences: View {
       }
       Section {
         HStack {
-          Image("Ensemble").resizable().frame(width: 44, height: 44).clipShape(
+          AppMark().frame(width: 44, height: 44).clipShape(
             RoundedRectangle(cornerRadius: 11))
           Text("Ensemble").font(.headline)
           Spacer()

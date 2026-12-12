@@ -72,7 +72,7 @@ struct EnsembleRoot: View {
     Group {
       if store.state.data.isEmpty {
         VStack(spacing: 22) {
-          Image("Ensemble").resizable().frame(width: 76, height: 76).clipShape(
+          AppMark().frame(width: 76, height: 76).clipShape(
             RoundedRectangle(cornerRadius: 18))
           ProgressView()
           if store.loadFailed { Button("重试") { store.perform("get_manager_state") } }
@@ -182,6 +182,21 @@ struct QuietState: View {
     }.frame(maxWidth: .infinity).padding(.vertical, 44)
   }
 }
+struct AppMark: View {
+  private static let artwork = UIImage(
+    contentsOfFile: Bundle.main.bundleURL.appendingPathComponent("Ensemble.png").path)
+  var body: some View {
+    Group {
+      if let image = Self.artwork {
+        Image(uiImage: image).renderingMode(.original).resizable()
+      } else {
+        Image(systemName: "bubble.left.and.bubble.right.fill").resizable().scaledToFit()
+          .foregroundStyle(.tint)
+      }
+    }.accessibilityHidden(true)
+  }
+}
+
 struct Brand: View {
   @EnvironmentObject var store: EnsembleStore
   let key: String
@@ -194,6 +209,7 @@ struct Brand: View {
     let source =
       (preset + " " + a.text("baseUrl") + " " + a.text("command") + " " + a.text("model"))
       .lowercased()
+    if preset == "openrouter" { return "openrouter" }
     if source.contains("anthropic") { return "claude" }
     if source.contains("x.ai") { return "grok" }
     if source.contains("generativelanguage.googleapis.com") { return "gemini" }
@@ -257,18 +273,18 @@ struct IdentityRow: View {
     if inbox, let last { return last.text("content", last.text("error", localized("附件"))) }
     if a.group { return String(format: localized("%lld 位成员"), a.list("members").count) }
     if a.isExternal { return a.text("model", a.text("command")) }
-    return [
-      store.provider(a.pid),
+    let status =
       a.text("authState") == "authenticated"
-        ? a.text("quotaText", localized("已登录")) : localized("待登录"),
-    ].joined(separator: " · ")
+      ? a.text("quotaText", localized("已登录")) : localized("待登录")
+    if !inbox || a.name == store.provider(a.pid) { return status }
+    return [store.provider(a.pid), status].joined(separator: " · ")
   }
 }
 struct AddMenu: View {
   @Environment(\.palette) var palette
   var body: some View {
     if #available(iOS 26, *) {
-      menu.buttonStyle(.glassProminent).tint(palette.colors[0])
+      menu.buttonStyle(.glassProminent).tint(palette.ink)
     } else {
       menu
     }
@@ -309,21 +325,37 @@ struct Inbox: View {
     }
   }
   var body: some View {
-    List {
+    Group {
       if store.sessions.isEmpty {
-        VStack(spacing: 16) {
-          Image("Ensemble").resizable().frame(width: 78, height: 78).clipShape(
-            RoundedRectangle(cornerRadius: 19))
-          Text("Ensemble").font(.title2.bold())
-          if #available(iOS 26, *) {
-            createAccount.buttonStyle(.glassProminent).tint(palette.colors[0])
-          } else {
-            createAccount.buttonStyle(.plain).background(palette.fill, in: Capsule())
-          }
-          Button("导入备份") { store.chats.append(.sync) }.buttonStyle(.borderless)
-        }.frame(maxWidth: .infinity).padding(.vertical, 54).listRowSeparator(.hidden)
-          .listRowBackground(Color.clear)
-      } else if results.isEmpty {
+        GeometryReader { proxy in
+          ScrollView {
+            VStack(spacing: 16) {
+              AppMark().frame(width: 90, height: 90).clipShape(
+                RoundedRectangle(cornerRadius: 21)
+              ).shadow(color: palette.colors[0].opacity(0.18), radius: 20, y: 9)
+              Text("Ensemble").font(.title.bold()).padding(.bottom, 12)
+              if #available(iOS 26, *) {
+                createAccount.buttonStyle(.glassProminent).tint(palette.colors[0])
+              } else {
+                createAccount.buttonStyle(.plain).background(palette.fill, in: Capsule())
+              }
+              Button("导入备份") { store.chats.append(.sync) }.buttonStyle(.borderless)
+            }.frame(maxWidth: .infinity, minHeight: proxy.size.height).padding(.horizontal)
+          }.background(
+            LinearGradient(
+              colors: [palette.colors[0].opacity(0.12), Color.clear], startPoint: .top,
+              endPoint: .center
+            ).ignoresSafeArea())
+        }
+      } else {
+        conversations
+      }
+    }.navigationTitle("会话")
+      .toolbar { ToolbarItem(placement: .primaryAction) { AddMenu() } }
+  }
+  var conversations: some View {
+    List {
+      if results.isEmpty {
         QuietState(title: "没有匹配的会话", icon: "magnifyingglass")
       }
       ForEach(results, id: \.routeKey) { a in
@@ -341,7 +373,7 @@ struct Inbox: View {
         }
         .contextMenu { Go("详情", "info.circle", a.group ? .group(a.id) : .account(a.key)) }
       }
-    }.listStyle(.plain).navigationTitle("会话").searchable(text: $query, prompt: "搜索会话和消息")
+    }.listStyle(.plain).searchable(text: $query, prompt: "搜索会话和消息")
       .refreshable { await store.run("trigger_quota_sync") }
       .toolbar {
         ToolbarItem(placement: .navigationBarLeading) {
@@ -360,7 +392,6 @@ struct Inbox: View {
                 ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
           }
         }
-        ToolbarItem(placement: .primaryAction) { AddMenu() }
       }
   }
 }
