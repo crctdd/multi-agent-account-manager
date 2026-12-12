@@ -2,6 +2,7 @@ import AuthenticationServices
 import Foundation
 import Tauri
 import UIKit
+import SwiftUI
 import WebKit
 
 enum AccountSessionLanguage {
@@ -161,160 +162,31 @@ func initPlugin() -> Plugin {
 }
 
 public class AccountSessionPlugin: Plugin {
-  private weak var hostWebView: WKWebView?
-  private weak var hostWebViewSuperview: UIView?
-  private var hostWebViewConstraints: [NSLayoutConstraint] = []
-  private var orientationObserver: NSObjectProtocol?
-  private var activeObserver: NSObjectProtocol?
-
-  deinit {
-    if let observer = orientationObserver {
-      NotificationCenter.default.removeObserver(observer)
-    }
-    if let observer = activeObserver {
-      NotificationCenter.default.removeObserver(observer)
-    }
-  }
-
-  private static func shellBackgroundColor(themeOverride: String? = nil) -> UIColor {
-    if themeOverride == "dark" {
-      return UIColor(red: 17.0 / 255.0, green: 17.0 / 255.0, blue: 17.0 / 255.0, alpha: 1.0)
-    }
-    if themeOverride == "light" {
-      return UIColor(red: 237.0 / 255.0, green: 237.0 / 255.0, blue: 237.0 / 255.0, alpha: 1.0)
-    }
-    return UIColor { traitCollection in
-      if traitCollection.userInterfaceStyle == .dark {
-        return UIColor(red: 17.0 / 255.0, green: 17.0 / 255.0, blue: 17.0 / 255.0, alpha: 1.0)
-      }
-      return UIColor(red: 237.0 / 255.0, green: 237.0 / 255.0, blue: 237.0 / 255.0, alpha: 1.0)
-    }
-  }
-
-  private static func applyShellBackgroundColor(_ bgColor: UIColor, to wv: WKWebView) {
-    wv.backgroundColor = bgColor
-    wv.scrollView.backgroundColor = bgColor
-    if #available(iOS 15.0, *) {
-      wv.underPageBackgroundColor = bgColor
-    }
-    wv.superview?.backgroundColor = bgColor
-  }
-
-  private func applyHostWebViewLayout(_ webview: WKWebView, notifyResize: Bool = false) {
-    let apply = { [weak self, weak webview] in
-      guard let self = self, let wv = webview else { return }
-      let bgColor = Self.shellBackgroundColor()
-      wv.scrollView.contentInsetAdjustmentBehavior = .never
-      if wv.scrollView.contentInset != .zero {
-        wv.scrollView.contentInset = .zero
-      }
-      if wv.scrollView.scrollIndicatorInsets != .zero {
-        wv.scrollView.scrollIndicatorInsets = .zero
-      }
-      wv.scrollView.bounces = false
-      Self.applyShellBackgroundColor(bgColor, to: wv)
-
-      if let superview = wv.superview {
-        if let window = wv.window, superview.frame != window.bounds {
-          superview.frame = window.bounds
-        }
-        if self.hostWebViewSuperview !== superview || self.hostWebViewConstraints.isEmpty {
-          NSLayoutConstraint.deactivate(self.hostWebViewConstraints)
-          wv.translatesAutoresizingMaskIntoConstraints = false
-          let constraints = [
-            wv.topAnchor.constraint(equalTo: superview.topAnchor),
-            wv.bottomAnchor.constraint(equalTo: superview.bottomAnchor),
-            wv.leadingAnchor.constraint(equalTo: superview.leadingAnchor),
-            wv.trailingAnchor.constraint(equalTo: superview.trailingAnchor)
-          ]
-          NSLayoutConstraint.activate(constraints)
-          self.hostWebViewConstraints = constraints
-          self.hostWebViewSuperview = superview
-        }
-        superview.setNeedsLayout()
-        superview.layoutIfNeeded()
-        wv.setNeedsLayout()
-        wv.layoutIfNeeded()
-      }
-
-      if wv.scrollView.contentOffset != .zero {
-        wv.scrollView.setContentOffset(.zero, animated: false)
-      }
-      if notifyResize {
-        wv.evaluateJavaScript("window.dispatchEvent(new Event('resize')); (document.documentElement.dataset.theme || '')") { [weak wv] result, _ in
-          guard let wv = wv, let theme = result as? String, !theme.isEmpty else { return }
-          let themedBg = Self.shellBackgroundColor(themeOverride: theme)
-          Self.applyShellBackgroundColor(themedBg, to: wv)
-        }
-      }
-    }
-
-    if Thread.isMainThread {
-      apply()
-    } else {
-      DispatchQueue.main.async(execute: apply)
-    }
-  }
-
-  private func relayoutHostWebView(notifyResize: Bool = false) {
-    let run = { [weak self] in
-      guard let self = self, let wv = self.hostWebView else { return }
-      self.applyHostWebViewLayout(wv, notifyResize: notifyResize)
-    }
-    if Thread.isMainThread {
-      run()
-    } else {
-      DispatchQueue.main.async(execute: run)
-    }
-  }
+  private var host: UIViewController?
 
   @objc public override func load(webview: WKWebView) {
-    let setup = { [weak self, weak webview] in
-      guard let self = self, let webview = webview else { return }
-      self.hostWebView = webview
-      self.applyHostWebViewLayout(webview, notifyResize: false)
-
-      if self.orientationObserver == nil {
-        self.orientationObserver = NotificationCenter.default.addObserver(
-          forName: UIDevice.orientationDidChangeNotification,
-          object: nil,
-          queue: .main
-        ) { [weak self] _ in
-          self?.relayoutHostWebView(notifyResize: true)
-          DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-            self?.relayoutHostWebView(notifyResize: true)
-          }
-          DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-            self?.relayoutHostWebView(notifyResize: true)
-          }
-        }
+    DispatchQueue.main.async {
+      let parent: UIViewController? = self.manager.viewController
+      guard let parent = parent, self.host == nil else { return }
+      let controller = UIHostingController(rootView: EnsembleRoot().environmentObject(EnsembleStore.shared))
+      self.host = controller
+      parent.addChild(controller)
+      let container = parent.view!
+      if webview !== container {
+        webview.isHidden = true
+        webview.accessibilityElementsHidden = true
+      } else {
+        webview.scrollView.isScrollEnabled = false
       }
-
-      if self.activeObserver == nil {
-        self.activeObserver = NotificationCenter.default.addObserver(
-          forName: UIApplication.didBecomeActiveNotification,
-          object: nil,
-          queue: .main
-        ) { [weak self] _ in
-          self?.relayoutHostWebView(notifyResize: true)
-        }
-      }
-
-      DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
-        self?.relayoutHostWebView(notifyResize: true)
-      }
-      DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
-        self?.relayoutHostWebView(notifyResize: true)
-      }
-      DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-        self?.relayoutHostWebView(notifyResize: true)
-      }
-    }
-
-    if Thread.isMainThread {
-      setup()
-    } else {
-      DispatchQueue.main.async(execute: setup)
+      container.addSubview(controller.view)
+      controller.view.translatesAutoresizingMaskIntoConstraints = false
+      NSLayoutConstraint.activate([
+        controller.view.topAnchor.constraint(equalTo: container.topAnchor),
+        controller.view.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+        controller.view.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+        controller.view.trailingAnchor.constraint(equalTo: container.trailingAnchor)
+      ])
+      controller.didMove(toParent: parent)
     }
   }
 

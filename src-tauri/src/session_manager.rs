@@ -5176,6 +5176,8 @@ pub struct AccountPageError {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ManagerSnapshot {
+  #[cfg(target_os = "ios")]
+  pub avatars: crate::storage::AvatarMap,
   pub platform: &'static str,
   pub providers: Vec<ProviderInfo>,
   pub accounts: Vec<AccountRecord>,
@@ -6013,7 +6015,7 @@ impl SessionManager {
         }
       }
     }
-    if startup_store_dirty {
+    if startup_store_dirty && loaded.startup_notice.is_none() {
       let _ = save_store_atomic(&store_path, &loaded.store);
     }
     crate::providers::sync_custom_providers(&loaded.store.custom_providers);
@@ -6488,6 +6490,31 @@ impl SessionManager {
       .and_then(|mut map| map.remove(&id))
   }
 
+  #[cfg(target_os = "ios")]
+  pub(crate) async fn set_avatar(&self, key: String, jpeg: String) -> Result<serde_json::Value, String> {
+    let mut locked = self.inner.lock().await;
+    if !Self::valid_avatar(&key, &jpeg, &locked.store.accounts, &locked.store.external_agents) {
+      return Err("头像无效或图片过大".into());
+    }
+    let avatar = crate::storage::Avatar { updated: now_ms(), jpeg };
+    let previous = locked.store.avatars.insert(key.clone(), avatar);
+    if let Err(e) = save_store_atomic(&locked.store_path, &locked.store) {
+      locked.store.avatars.remove(&key);
+      if let Some(old) = previous { locked.store.avatars.insert(key, old); }
+      return Err(e);
+    }
+    self.mark_store_dirty();
+    serde_json::to_value(Self::snapshot_from_locked(&locked)).map_err(|e| e.to_string())
+  }
+
+  fn valid_avatar(key: &str, jpeg: &str, accounts: &[crate::storage::AccountRecord], agents: &[crate::storage::ExternalAgentRecord]) -> bool {
+    if jpeg.len() > 196608 || (!jpeg.is_empty() && !jpeg.starts_with("/9j/")) { return false; }
+    let Some((provider, uuid)) = key.split_once(':') else { return false };
+    if matches!(provider, "api" | "cli") { return agents.iter().any(|a| a.id == uuid); }
+    accounts.iter().any(|a| a.provider_id.as_str() == provider && (a.uuid == uuid ||
+       (provider == "cue" && a.cue_agents.iter().any(|r| format!("{}#{}",a.uuid,r.agent_uid) == uuid))))
+  }
+
   fn mark_store_dirty(&self) {
     self.store_mutation_version.fetch_add(1, Ordering::SeqCst);
   }
@@ -6881,6 +6908,8 @@ impl SessionManager {
       .collect::<Vec<_>>();
 
     ManagerSnapshot {
+      #[cfg(target_os = "ios")]
+      avatars: locked.store.avatars.clone(),
       platform: current_platform_name(),
       providers,
       accounts: locked.store.accounts.clone(),
@@ -18919,7 +18948,10 @@ impl SessionManager {
       }
     }
 
+    let mut avatars = self.inner.lock().await.store.avatars.clone();
+    avatars.retain(|key, a| Self::valid_avatar(key, &a.jpeg, &accounts, &external_agents));
     let payload = crate::sync_bundle::SyncBundlePayload {
+      avatars,
       schema_version: 1,
       exported_at_ms: now_ms(),
       source_platform: platform::current_platform_name().to_string(),
@@ -19710,6 +19742,12 @@ impl SessionManager {
         ));
       }
 
+      for (key, avatar) in payload.avatars {
+        if Self::valid_avatar(&key, &avatar.jpeg, &locked.store.accounts, &locked.store.external_agents)
+          && locked.store.avatars.get(&key).map_or(true, |old| old.updated < avatar.updated) {
+          locked.store.avatars.insert(key, avatar);
+        }
+      }
       #[cfg(desktop)]
       for key in &proxy_changed_keys {
         locked.prewarm_failed.remove(key);
@@ -25411,6 +25449,9 @@ impl SessionManager {
           self.emit_snapshot(app, &snap);
         }
       }
+      #[cfg(target_os = "ios")]
+      MobileSessionEvent::UpdateProgress { .. } => {}
+      #[cfg(not(target_os = "ios"))]
       MobileSessionEvent::UpdateProgress {
         stage,
         downloaded,
@@ -25552,7 +25593,7 @@ impl SessionManager {
       is_verified_callback_origin(&spec, &url).then_some(url)
     });
     let opened = match entry {
-      Some(url) => crate::updater::open_external_url(app, url.as_str()).await.is_ok(),
+      Some(url) => crate::open_external_url(app.clone(), url.to_string()).await.is_ok(),
       None => false,
     };
     let snap = {

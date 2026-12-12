@@ -1,8 +1,8 @@
-name: Build iOS IPA
+name: Ensemble iOS
 
 on:
   push:
-    branches: [main]
+    branches: [ensemble]
   workflow_dispatch:
 
 permissions:
@@ -15,7 +15,7 @@ concurrency:
 jobs:
   ios:
     name: iOS (Unsigned IPA)
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 60
     env:
       IPA_PATH: src-tauri/target/ios/account-manager-ios-unsigned.ipa
@@ -25,6 +25,10 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Type-check SwiftUI on iOS 16
+        run: |
+          xcrun swiftc -typecheck -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" -target arm64-apple-ios16.0 \
+            src-tauri/plugins/account-session/ios/Sources/Ensemble*.swift
       - uses: actions/setup-node@v6
         with:
           node-version: 22
@@ -61,6 +65,9 @@ jobs:
           identifier=$(plutil -extract CFBundleIdentifier raw "$plist")
           version=$(plutil -extract CFBundleShortVersionString raw "$plist")
           minimum=$(plutil -extract MinimumOSVersion raw "$plist")
+          [[ "$identifier" == com.crctdd.ensemble && "$minimum" == 16.0 ]]
+          [[ "$(plutil -extract CFBundleDisplayName raw "$plist")" == Ensemble ]]
+          test -s "$app/Ensemble.png"
           xcrun lipo "$app/$executable" -verify_arch arm64
           {
             echo "### iOS $version (unsigned, arm64)"
@@ -71,7 +78,7 @@ jobs:
           } | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         with:
-          name: ios-unsigned-ipa
+          name: Ensemble-iOS
           path: ${{ env.IPA_PATH }}
           if-no-files-found: error
           compression-level: 0

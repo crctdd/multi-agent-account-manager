@@ -155,6 +155,12 @@ fn main() {
   if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("ios") {
     let out_dir = std::env::var("OUT_DIR").expect("missing OUT_DIR");
     let target = std::env::var("TARGET").expect("missing TARGET");
+    println!("cargo:rerun-if-changed=src/lib.rs");
+    println!("cargo:rerun-if-changed=../scripts/ios-commands.py");
+    assert!(std::process::Command::new("python3")
+      .arg("../scripts/ios-commands.py")
+      .arg(std::path::Path::new(&out_dir).join("ensemble_commands.rs"))
+      .status().expect("generate SwiftUI command bindings").success());
     println!("cargo:rerun-if-changed=mobile-sing-box");
     println!("cargo:rerun-if-changed=mobile-sing-box/build.sh");
     println!("cargo:rerun-if-changed=mobile-sing-box/go.mod");

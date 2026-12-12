@@ -7,7 +7,15 @@ export IPHONEOS_DEPLOYMENT_TARGET="16.0"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-npm run build
+# Tauri needs a local host document for its mobile plugin runtime.
+# Ensemble renders in SwiftUI. No web frontend or web assets are built.
+export TAURI_CONFIG="$(cat src-tauri/tauri.ios.conf.json)"
+if [[ -e dist && -z "${GITHUB_ACTIONS:-}" ]]; then
+  echo 'Use a clean GitHub runner for the iOS build' >&2
+  exit 1
+fi
+mkdir -p dist
+printf '%s' '<!doctype html><title>Ensemble</title>' > dist/index.html
 
 if [ ! -f "src-tauri/gen/apple/project.yml" ]; then
   npm run tauri -- ios init --ci --skip-targets-install
@@ -65,11 +73,13 @@ for sdk_dep in ("CoreFoundation.framework", "SystemConfiguration.framework", "li
         if anchor in text:
             text = text.replace(anchor, f"{anchor}      {dep_line}\n", 1)
 
-text = text.replace("      PRODUCT_NAME: 叠号\n", "      PRODUCT_NAME: AccountManager\n")
+text = re.sub(r"(?m)^      PRODUCT_NAME: .*?$", "      PRODUCT_NAME: Ensemble", text)
+text = text.replace("com.ldjx.accountmanager", "com.crctdd.ensemble")
+text = text.replace("叠号", "Ensemble")
 if "        CFBundleDisplayName:" not in text:
     text = text.replace(
         "        LSRequiresIPhoneOS: true\n",
-        "        CFBundleDisplayName: 叠号\n        LSRequiresIPhoneOS: true\n",
+        "        CFBundleDisplayName: Ensemble\n        LSRequiresIPhoneOS: true\n",
         1,
     )
 for key in ("LSSupportsOpeningDocumentsInPlace", "UIFileSharingEnabled"):
@@ -157,6 +167,7 @@ SKIP_TAURI_XCODE_SCRIPT=1 xcodebuild \
   OBJROOT="$OBJ_DIR" \
   ARCHS=arm64 \
   ONLY_ACTIVE_ARCH=YES \
+  PRODUCT_BUNDLE_IDENTIFIER=com.crctdd.ensemble \
   CODE_SIGNING_ALLOWED=NO \
   CODE_SIGNING_REQUIRED=NO \
   CODE_SIGN_IDENTITY="" \
@@ -185,6 +196,13 @@ if ! plutil -p "$APP_PATH/Info.plist" | grep -q "CFBundleIcons"; then
   exit 1
 fi
 
+for name in AppIcon60x60@2x:120 AppIcon60x60@3x:180 AppIcon76x76@2x~ipad:152 AppIcon83.5x83.5@2x~ipad:167; do
+  sips -Z "${name##*:}" Design/AppIcon/Ensemble-v1-1024.png --out "$APP_PATH/${name%:*}.png"
+done
+plutil -replace CFBundleDisplayName -string Ensemble "$APP_PATH/Info.plist"
+plutil -replace CFBundleName -string Ensemble "$APP_PATH/Info.plist"
+cp Design/Brands/*.png public/logos/*.png public/sounds/*.mp3 "$APP_PATH/"
+cp Design/AppIcon/Ensemble-v1-1024.png "$APP_PATH/Ensemble.png"
 mkdir -p "$PAYLOAD_DIR"
 cp -R "$APP_PATH" "$PAYLOAD_DIR/"
 APP_BASENAME="$(basename "$APP_PATH")"

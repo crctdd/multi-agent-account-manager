@@ -23,6 +23,9 @@ mod singbox_sidecar;
 mod site_adapters;
 mod storage;
 mod sync_bundle;
+#[cfg(target_os = "ios")]
+mod ensemble;
+#[cfg(not(target_os = "ios"))]
 mod updater;
 
 use platform::ProxyTestResult;
@@ -45,6 +48,7 @@ use sync_bundle::{
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tauri::{AppHandle, Manager, State};
+#[cfg(not(target_os = "ios"))]
 use updater::{InstallUpdateOutcome, InstallUpdateRequest, UpdateCheckResult};
 
 #[cfg(desktop)]
@@ -2729,11 +2733,13 @@ async fn reset_site_adapter_overrides(
   mgr.reset_site_adapter_overrides().await
 }
 
+#[cfg(not(target_os = "ios"))]
 #[tauri::command]
 async fn check_for_updates(app: AppHandle) -> Result<UpdateCheckResult, String> {
   updater::check_for_updates(&app).await
 }
 
+#[cfg(not(target_os = "ios"))]
 #[tauri::command]
 async fn download_and_install_update(
   app: AppHandle,
@@ -2744,9 +2750,18 @@ async fn download_and_install_update(
 
 #[tauri::command]
 async fn open_external_url(app: AppHandle, url: String) -> Result<(), String> {
-  updater::open_external_url(&app, &url).await
+  #[cfg(not(target_os = "ios"))]
+  return updater::open_external_url(&app, &url).await;
+  #[cfg(target_os = "ios")]
+  {
+    if !url::Url::parse(&url).is_ok_and(|u| u.scheme() == "https") {
+      return Err("仅支持 HTTPS 链接".into());
+    }
+    platform::mobile::open_external_url(&app, &url).await
+  }
 }
 
+#[cfg(not(target_os = "ios"))]
 #[tauri::command]
 async fn get_community_qr(force: Option<bool>) -> Result<updater::CommunityQrInfo, String> {
   updater::fetch_community_qr(force.unwrap_or(false)).await
@@ -2877,7 +2892,7 @@ pub fn run() {
   #[cfg(mobile)]
   let builder = builder.plugin(platform::mobile::init());
 
-  builder
+  let builder = builder
     .setup(|app| {
       let app_data_dir = app.path().app_data_dir()?;
       let session_mgr = Arc::new(SessionManager::new(app_data_dir));
@@ -3004,7 +3019,7 @@ pub fn run() {
         )
         .build()?;
         #[cfg(target_os = "ios")]
-        let _ = mobile_wv.set_zoom(session_mgr.ui_zoom_factor());
+        ensemble::connect(app.handle());
         let app_for_mobile = app.handle().clone();
         let mgr_for_mobile = Arc::clone(&session_mgr);
         mobile_wv.on_window_event(move |event| {
@@ -3055,8 +3070,9 @@ pub fn run() {
       });
 
       Ok(())
-    })
-    .invoke_handler(tauri::generate_handler![
+    });
+  #[cfg(not(target_os = "ios"))]
+  let builder = builder.invoke_handler(tauri::generate_handler![
       get_manager_state,
       select_provider,
       add_account,
@@ -3207,8 +3223,8 @@ pub fn run() {
       delete_im_channel,
       start_wechat_ilink_qr_login,
       poll_wechat_ilink_qr_login,
-    ])
-    .build(tauri::generate_context!())
+    ]);
+  builder.build(tauri::generate_context!())
     .expect("error while building tauri application")
     .run(|app_handle, event| {
       if matches!(event, tauri::RunEvent::Exit) {

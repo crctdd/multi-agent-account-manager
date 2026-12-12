@@ -1194,6 +1194,8 @@ pub struct CueDirectChatRecord {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountsStoreFile {
+  #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+  pub avatars: AvatarMap,
   pub version: u32,
   pub accounts: Vec<AccountRecord>,
   pub last_committed: Option<AccountKey>,
@@ -1216,9 +1218,17 @@ pub struct AccountsStoreFile {
   pub settings: AppSettings,
 }
 
+pub type AvatarMap = std::collections::BTreeMap<String, Avatar>;
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Avatar {
+  pub updated: u64,
+  pub jpeg: String,
+}
+
 impl Default for AccountsStoreFile {
   fn default() -> Self {
     Self {
+      avatars: AvatarMap::new(),
       version: STORE_VERSION,
       accounts: Vec::new(),
       last_committed: None,
@@ -2798,6 +2808,7 @@ fn migrate_from_value(root: Value) -> Result<(AccountsStoreFile, bool), String> 
 
   Ok((
     AccountsStoreFile {
+      avatars: obj.get("avatars").cloned().and_then(|a| serde_json::from_value(a).ok()).unwrap_or_default(),
       version: STORE_VERSION,
       accounts,
       last_committed,

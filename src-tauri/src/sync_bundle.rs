@@ -39,6 +39,8 @@ type _HmacCheck = Hmac<Sha256>;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SyncBundlePayload {
+  #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+  pub avatars: crate::storage::AvatarMap,
   pub schema_version: u32,
   pub exported_at_ms: u64,
   pub source_platform: String,
@@ -2365,6 +2367,7 @@ mod tests {
       }],
     );
     let payload = SyncBundlePayload {
+      avatars: Default::default(),
       schema_version: 1,
       exported_at_ms: 1700000000000,
       source_platform: "macos".to_string(),
