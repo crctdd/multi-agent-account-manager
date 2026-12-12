@@ -172,7 +172,12 @@ SKIP_TAURI_XCODE_SCRIPT=1 xcodebuild \
   CODE_SIGN_IDENTITY="" \
   DEVELOPMENT_TEAM="" \
   IPHONEOS_DEPLOYMENT_TARGET=15.0 \
-  build
+  build 2>&1 | tee "$OUT_DIR/xcodebuild.log"
+
+if grep -Eiq "built for newer 'iOS' version|built for newer iOS version|built for iOS [0-9.]+ which is newer" "$OUT_DIR/xcodebuild.log"; then
+  echo "检测到依赖的最低系统版本高于 iOS $IPHONEOS_DEPLOYMENT_TARGET，已停止打包。" >&2
+  exit 1
+fi
 
 APP_PATH="$(find "$BUILD_DIR" -maxdepth 1 -name '*.app' -print -quit)"
 if [ -z "$APP_PATH" ] || [ ! -d "$APP_PATH" ]; then

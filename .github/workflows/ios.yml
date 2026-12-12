@@ -42,6 +42,7 @@ jobs:
           targets: aarch64-apple-ios
       - uses: Swatinem/rust-cache@v2
         with:
+          prefix-key: ensemble-iphoneos-${{ env.IPHONEOS_DEPLOYMENT_TARGET }}
           workspaces: ./src-tauri -> target
       - name: Test local backup and recovery
         run: bash scripts/test-ios-backup.sh
