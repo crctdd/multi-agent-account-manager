@@ -1,0 +1,77 @@
+name: Build iOS IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    name: iOS (Unsigned IPA)
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      IPA_PATH: src-tauri/target/ios/account-manager-ios-unsigned.ipa
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.25.x'
+          cache-dependency-path: src-tauri/mobile-sing-box/go.sum
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ./src-tauri -> target
+      - name: Ensure iOS CLI dependencies
+        run: |
+          for pkg in xcodegen libimobiledevice cocoapods; do
+            brew list "$pkg" >/dev/null 2>&1 || brew install "$pkg"
+          done
+      - run: npm ci
+      - name: Build unsigned iOS IPA
+        run: bash scripts/build-ios-ipa.sh
+      - name: Verify IPA contents and architecture
+        shell: bash
+        run: |
+          set -euo pipefail
+          check_dir="$(mktemp -d "$RUNNER_TEMP/ipa-check.XXXXXX")"
+          unzip -q "$IPA_PATH" -d "$check_dir"
+          apps=("$check_dir"/Payload/*.app)
+          [[ ${#apps[@]} == 1 && -d "${apps[0]}" ]]
+          app="${apps[0]}"
+          plist="$app/Info.plist"
+          executable=$(plutil -extract CFBundleExecutable raw "$plist")
+          identifier=$(plutil -extract CFBundleIdentifier raw "$plist")
+          version=$(plutil -extract CFBundleShortVersionString raw "$plist")
+          minimum=$(plutil -extract MinimumOSVersion raw "$plist")
+          xcrun lipo "$app/$executable" -verify_arch arm64
+          {
+            echo "### iOS $version (unsigned, arm64)"
+            echo "Bundle ID: $identifier"
+            echo "Minimum iOS: $minimum"
+            echo "Commit: $GITHUB_SHA"
+            shasum -a 256 "$IPA_PATH"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ios-unsigned-ipa
+          path: ${{ env.IPA_PATH }}
+          if-no-files-found: error
+          compression-level: 0
