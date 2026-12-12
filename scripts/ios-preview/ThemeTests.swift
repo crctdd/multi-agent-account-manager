@@ -22,6 +22,14 @@ final class ThemeTests: XCTestCase {
     row.tap()
     XCTAssertTrue(editor.waitForExistence(timeout: 15))
     XCTAssertEqual(editor.value as? String, "Ensemble 15")
+    app.navigationBars.buttons["更多"].firstMatch.tap()
+    let detail = app.descendants(matching: .any)["详情"].firstMatch
+    XCTAssertTrue(detail.waitForExistence(timeout: 12), app.debugDescription)
+    detail.tap()
+    let login = app.descendants(matching: .any)["登录与授权"].firstMatch
+    XCTAssertTrue(login.waitForExistence(timeout: 15), app.debugDescription)
+    login.tap()
+    XCTAssertTrue(app.navigationBars["登录与授权"].waitForExistence(timeout: 15), app.debugDescription)
   }
 
   @MainActor

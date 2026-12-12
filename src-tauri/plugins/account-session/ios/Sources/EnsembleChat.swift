@@ -189,7 +189,12 @@ struct Chat: View {
         }.padding()
       }.dismissKeyboardOnScroll()
         .simultaneousGesture(
-          DragGesture().onChanged { if $0.translation.height > 12 { follow = false } }
+          DragGesture().onChanged { gesture in
+            if gesture.translation.height > 12 {
+              follow = false
+              if InterfaceVersion.legacy { focused = false }
+            }
+          }
         )
         .task {
           await Task.yield()
@@ -374,7 +379,7 @@ struct Chat: View {
         more
         if a.group { destination }
         MultilineField("发消息", text: $draft, lines: 1...6).focused($focused).padding(
-          .vertical, 11)
+          .vertical, InterfaceVersion.legacy ? 3.5 : 11)
         Button {
           send()
         } label: {

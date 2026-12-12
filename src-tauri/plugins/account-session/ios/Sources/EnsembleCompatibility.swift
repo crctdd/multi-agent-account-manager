@@ -177,6 +177,8 @@ struct MultilineField: View {
         .padding(.horizontal, 5).padding(.vertical, 8).hidden()
         .overlay(alignment: .topLeading) {
           TextEditor(text: $text).font(.body).accessibilityLabel(Text(title))
+        }
+        .overlay(alignment: .topLeading) {
           if text.isEmpty {
             Text(title).foregroundColor(Color(uiColor: .placeholderText))
               .padding(.horizontal, 5).padding(.vertical, 8).allowsHitTesting(false)
