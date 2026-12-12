@@ -35,14 +35,23 @@ struct PreviewApp: App {
       }
       #"{"result":null}"#.withCString { ensembleReceive(id, $0) }
     }
-    let names = [("cue", "Cue"), ("dot", "ChatGPT"), ("xiaodou", "豆包"), ("hark", "Hark")]
+    let loginProvider = [
+      "login": "cue", "sms": "xiaodou", "sms-dark": "xiaodou",
+      "login-dot": "dot", "callback-dot": "dot", "login-hark": "hark",
+      "login-muse": "muse", "login-grok": "grok", "login-instinct": "instinct",
+    ][target]
+    var names = [("cue", "Cue"), ("dot", "ChatGPT"), ("xiaodou", "豆包"), ("hark", "Hark")]
+    if let pid = loginProvider, !names.contains(where: { $0.0 == pid }) {
+      let label = ["muse": "Muse", "grok": "Grok Bot", "instinct": "Instinct"][pid] ?? pid
+      names = [(pid, label)]
+    }
     let providers: [Fields] = names.map {
       ["id": $0.0, "shortName": $0.1, "name": $0.1, "enabled": true]
     }
     var accounts: [Fields] = names.map {
       [
         "uuid": $0.0, "providerId": $0.0, "alias": $0.1,
-        "authState": ["login", "sms", "sms-dark"].contains(target) ? "logged_out" : "authenticated",
+        "authState": $0.0 == loginProvider ? "logged_out" : "authenticated",
         "lightweightChat": true,
       ]
     }
@@ -91,7 +100,14 @@ struct PreviewApp: App {
         "externalAgents": ["usage", "models"].contains(target)
           ? [bot, bot.merging(["id": "remote", "hostDeviceId": "other"]) { _, b in b }] : [],
         "storageProtected": target == "recovery",
+        "dotBrowserWaitingUuid": target == "callback-dot" ? "dot" : "",
+        "dotOauthAuthorizeUrl": target == "callback-dot" ? "https://example.org/" : "",
+        "harkBrowserWaitingUuid": target == "login-hark" ? "hark" : "",
       ]))
+    if let pid = loginProvider {
+      store.chats = [.login(pid + ":" + pid)]
+      return
+    }
     switch target {
     case "usage": store.chats = [.dashboard]
     case "models": store.chats = [.brain]
@@ -100,8 +116,6 @@ struct PreviewApp: App {
     case "add-cue": store.chats = [.add("cue")]
     case "add-hark": store.chats = [.add("hark")]
     case "add-dot": store.chats = [.add("dot")]
-    case "sms", "sms-dark": store.chats = [.login("xiaodou:xiaodou")]
-    case "login": store.chats = [.login("cue:cue")]
     case "settings", "english": store.tab = 3
     case "backup": store.chats = [.sync]
     case "tools": store.tab = 2
