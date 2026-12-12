@@ -63,6 +63,33 @@ func dateText(_ ms: Int) -> String {
     date: Calendar.current.isDateInToday(date) ? .omitted : .abbreviated, time: .shortened)
 }
 
+// Notification callbacks run on the Rust runtime, off the main actor.
+final class VisibleConversation: @unchecked Sendable {
+  static let shared = VisibleConversation()
+  private let lock = NSLock()
+  private var key: String?
+  func set(_ value: String) {
+    lock.lock()
+    defer { lock.unlock() }
+    key = value
+  }
+  func clear(_ value: String) {
+    lock.lock()
+    defer { lock.unlock() }
+    if key == value { key = nil }
+  }
+  func isVisible(_ value: String) -> Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    return key == value
+  }
+}
+
+@_cdecl("ensemble_is_viewing")
+func ensembleIsViewing(_ path: UnsafePointer<CChar>) -> Bool {
+  VisibleConversation.shared.isVisible(String(cString: path))
+}
+
 typealias SendCommand = @convention(c) (Int64, UnsafePointer<CChar>) -> Void
 @_cdecl("ensemble_connect")
 func ensembleConnect(_ send: @escaping SendCommand) {
@@ -82,6 +109,7 @@ func ensembleReceive(_ id: Int64, _ pointer: UnsafePointer<CChar>) {
 
 enum Page: Hashable {
   case chat(String)
+  case located(String, String)
   case account(String)
   case login(String)
   case edit(String)
@@ -107,7 +135,7 @@ enum Page: Hashable {
   @Published var desktop = Record()
   @Published var read: [String: Int] =
     UserDefaults.standard.dictionary(forKey: "read") as? [String: Int] ?? [:]
-  var drafts = [String: String]()
+  var drafts = [String: ConversationDraft]()
   private var directHistories = [String: Record]()
   private var send: SendCommand?
   private var serial: Int64 = 0
@@ -140,11 +168,20 @@ enum Page: Hashable {
     guard let stamp = read[a.routeKey] else { return 0 }
     let chat = history(a)
     guard (chat.lastMessage?.int("createdAtMs") ?? 0) > stamp else { return 0 }
-    return chat.messages.lazy.filter { $0.text("role") != "user" && $0.int("createdAtMs") > stamp }
-      .count
+    return chat.messages.lazy.filter {
+      $0.text("role") != "user" && !$0.inProgress && $0.int("createdAtMs") > stamp
+    }
+    .count
+  }
+  func enterChat(_ row: Record) {
+    VisibleConversation.shared.set(row.routeKey)
+    markRead(row)
+  }
+  func leaveChat(_ key: String) {
+    VisibleConversation.shared.clear(key)
   }
   func markRead(_ a: Record) {
-    let stamp = history(a).lastMessage?.int("createdAtMs") ?? 0
+    let stamp = history(a).messages.last(where: { !$0.inProgress })?.int("createdAtMs") ?? 0
     if read[a.routeKey] != stamp {
       read[a.routeKey] = stamp
       UserDefaults.standard.set(read, forKey: "read")
@@ -176,8 +213,11 @@ enum Page: Hashable {
     }
     state = next
     var stamps = read
-    for session in sessions where stamps[session.routeKey] == nil {
-      stamps[session.routeKey] = history(session).lastMessage?.int("createdAtMs") ?? 0
+    for session in sessions
+    where stamps[session.routeKey] == nil || VisibleConversation.shared.isVisible(session.routeKey)
+    {
+      stamps[session.routeKey] =
+        history(session).messages.last(where: { !$0.inProgress })?.int("createdAtMs") ?? 0
     }
     if stamps != read {
       read = stamps
@@ -200,7 +240,8 @@ enum Page: Hashable {
       let key =
         group.isEmpty ? json.text("providerId") + ":" + json.text("accountUuid") : "group:" + group
       let viewing =
-        tab == 0 && chats.last == .chat(key) && UIApplication.shared.applicationState == .active
+        VisibleConversation.shared.isVisible(key)
+        && UIApplication.shared.applicationState == .active
       if json.flag("playSound")
         && (!json.flag("onlyWhenBackground") || !viewing || json.text("kind") == "test")
       {

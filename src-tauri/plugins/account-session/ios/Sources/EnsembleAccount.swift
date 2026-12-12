@@ -5,6 +5,36 @@ import UniformTypeIdentifiers
 struct DirectoryView: View {
   @EnvironmentObject var store: EnsembleStore
   @State private var query = ""
+  @AppStorage("directory.collapsed") private var collapsed = ""
+  @ViewBuilder func section(_ name: String, _ key: String, _ items: [Record]) -> some View {
+    let rows = items.filter(matches)
+    let hidden = Set(collapsed.split(separator: ",").map(String.init))
+    let expanded = !query.isEmpty || !hidden.contains(key)
+    if !rows.isEmpty {
+      Section {
+        if expanded {
+          ForEach(rows, id: \.routeKey) { item in
+            NavigationLink(value: item.group ? Page.group(item.id) : Page.account(item.key)) {
+              IdentityRow(a: item)
+            }
+          }
+        }
+      } header: {
+        Button {
+          var next = hidden
+          if expanded { next.insert(key) } else { next.remove(key) }
+          collapsed = next.sorted().joined(separator: ",")
+        } label: {
+          HStack {
+            Text(name)
+            Text("\(rows.count)").monospacedDigit().foregroundStyle(.secondary)
+            Spacer()
+            Image(systemName: expanded ? "chevron.down" : "chevron.forward")
+          }.frame(minHeight: 44).contentShape(Rectangle())
+        }.textCase(nil).disabled(!query.isEmpty).accessibilityValue(expanded ? "已展开" : "已收起")
+      }
+    }
+  }
   func matches(_ a: Record) -> Bool {
     query.isEmpty || a.name.localizedCaseInsensitiveContains(query)
       || store.provider(a.pid).localizedCaseInsensitiveContains(query)
@@ -22,30 +52,11 @@ struct DirectoryView: View {
       }
       Go("用量与登录状态", "chart.bar", .dashboard)
       if store.sessions.isEmpty { Go("添加账号", "person.badge.plus", .add("")) }
-      if !store.groups.isEmpty {
-        Section("群聊") {
-          ForEach(store.groups.filter(matches)) { a in
-            NavigationLink(value: Page.group(a.id)) { IdentityRow(a: a) }
-          }
-        }
-      }
+      section(localized("群聊"), "group", store.groups)
       ForEach(store.providers) { p in
-        let accounts = store.accounts.filter { $0.pid == p.id && matches($0) }
-        if !accounts.isEmpty {
-          Section(p.name) {
-            ForEach(accounts) { a in
-              NavigationLink(value: Page.account(a.key)) { IdentityRow(a: a) }
-            }
-          }
-        }
+        section(p.name, p.id, store.accounts.filter { $0.pid == p.id })
       }
-      if !store.agents.isEmpty {
-        Section("API 与命令行") {
-          ForEach(store.agents.filter(matches)) { a in
-            NavigationLink(value: Page.account(a.key)) { IdentityRow(a: a) }
-          }
-        }
-      }
+      section(localized("API 与命令行"), "external", store.agents)
     }.navigationTitle("账号").searchable(text: $query, prompt: "搜索账号和群聊")
       .refreshable { await store.run("trigger_quota_sync") }
       .toolbar {
@@ -120,28 +131,113 @@ struct Quota: View {
     }.font(.subheadline).monospacedDigit().padding(.vertical, 4)
   }
 }
+struct AccountHealth {
+  let row: Record
+  let rank: Int
+  let problem: String
+  let expiresSoon: Bool
+  var available: Bool { problem.isEmpty }
+  init(_ item: Record, errors: [String: String], now: Int) {
+    row = item
+    rank = item.rank(Set(errors.keys))
+    let expiry = item.int("cookieExpiresAtMs")
+    expiresSoon = item.text("authState") != "logged_out" && expiry > 0 && expiry <= now + 86_400_000
+    if let error = errors[item.key] {
+      problem = error.isEmpty ? localized("连接异常") : error
+    } else if item.text("authState") != "authenticated" {
+      problem = localized("待登录")
+    } else if expiry > 0 && expiry <= now {
+      problem = localized("Cookie 已过期")
+    } else if rank < 200 {
+      problem = localized("额度已用尽")
+    } else {
+      problem = ""
+    }
+  }
+}
+
 struct UsageView: View {
   @EnvironmentObject var store: EnsembleStore
-  @State var sorted = false
+  @State private var sorted = false
+  @State private var platform = ""
+  @State private var scope = "all"
+  var records: [AccountHealth] {
+    let enabled = Set(store.providers.map(\.id))
+    let errors = Dictionary(
+      store.state.list("accountErrors").map { ($0.key, $0.text("message")) },
+      uniquingKeysWith: { a, _ in a })
+    let time = Int(Date().timeIntervalSince1970 * 1000)
+    return store.accounts.filter {
+      enabled.contains($0.pid) && (platform.isEmpty || $0.pid == platform)
+    }
+    .map { AccountHealth($0, errors: errors, now: time) }
+  }
+  func summary(_ title: LocalizedStringKey, _ value: String, _ count: Int) -> some View {
+    Button {
+      scope = scope == value ? "all" : value
+    } label: {
+      HStack {
+        Text(title).foregroundStyle(.primary)
+        Spacer()
+        Text("\(count)").monospacedDigit()
+        if scope == value { Image(systemName: "checkmark") }
+      }.contentShape(Rectangle())
+    }.accessibilityAddTraits(scope == value ? .isSelected : [])
+  }
+  func matches(_ item: AccountHealth) -> Bool {
+    switch scope {
+    case "available": return item.available
+    case "alerts": return !item.available
+    case "expiry": return item.expiresSoon
+    default: return true
+    }
+  }
+  @ViewBuilder func details(_ item: AccountHealth) -> some View {
+    let a = item.row
+    NavigationLink(value: Page.account(a.key)) {
+      VStack(alignment: .leading, spacing: 6) {
+        IdentityRow(a: a)
+        if !item.problem.isEmpty {
+          Label(item.problem, systemImage: "exclamationmark.circle").font(.subheadline)
+            .foregroundStyle(.red)
+        }
+        if item.expiresSoon && a.int("cookieExpiresAtMs") > Int(Date().timeIntervalSince1970 * 1000)
+        {
+          Label("Cookie 将在 24 小时内过期", systemImage: "clock.badge.exclamationmark").font(.subheadline)
+        }
+        Quota(a: a)
+      }
+    }
+  }
   var body: some View {
+    let all = records
+    let available = all.filter(\.available).count
+    let filtered = all.filter(matches)
     List {
+      Section {
+        Picker("平台", selection: $platform) {
+          Text("全平台").tag("")
+          ForEach(store.providers) { Text($0.name).tag($0.id) }
+        }
+        summary("总账号", "all", all.count)
+        summary("可用账号", "available", available)
+        summary("限额或异常", "alerts", all.count - available)
+        summary("Cookie 临期或过期", "expiry", all.filter(\.expiresSoon).count)
+      }
       Toggle("按剩余额度排序", isOn: $sorted)
+      if filtered.isEmpty { QuietState(title: "没有匹配的账号", icon: "person.crop.circle") }
       ForEach(store.providers) { provider in
-        let rows = store.accounts.filter { $0.pid == provider.id }
+        let rows = filtered.filter { $0.row.pid == provider.id }
         if !rows.isEmpty {
           Section(provider.name) {
-            let errors = Set(store.state.list("accountErrors").map(\.key))
-            let ranked = rows.sorted { ($0.rank(errors) > $1.rank(errors)) }
-            if let best = ranked.first, best.rank(errors) >= 200, rows.count > 1 {
-              Button("切换到 \(best.name)") { store.open(best) }
+            let candidates = all.filter { $0.row.pid == provider.id }
+            if candidates.count > 1,
+              let best = candidates.filter(\.available).max(by: { $0.rank < $1.rank })
+            {
+              Button("切换到 \(best.row.name)") { store.open(best.row) }
             }
-            ForEach(sorted ? ranked : rows) { a in
-              NavigationLink(value: Page.account(a.key)) {
-                VStack(alignment: .leading) {
-                  IdentityRow(a: a)
-                  Quota(a: a)
-                }
-              }
+            ForEach(sorted ? rows.sorted { $0.rank > $1.rank } : rows, id: \.row.key) { item in
+              details(item)
             }
           }
         }

@@ -6662,6 +6662,22 @@ impl SessionManager {
     if !show_popup && !play_sound {
       return;
     }
+    #[cfg(target_os = "ios")]
+    if only_when_background && matches!(kind, "direct" | "group") {
+      extern "C" {
+        fn ensemble_is_viewing(key: *const std::ffi::c_char) -> bool;
+      }
+      let key = match (&group_id, &provider_id, &account_uuid) {
+        (Some(group), _, _) => Some(format!("group:{group}")),
+        (_, Some(pid), Some(uuid)) => Some(format!("{pid}:{uuid}")),
+        _ => None,
+      };
+      if let Some(route) = key.and_then(|key| std::ffi::CString::new(key).ok()) {
+        if unsafe { ensemble_is_viewing(route.as_ptr()) } {
+          return;
+        }
+      }
+    }
     if only_when_background
       && cfg!(desktop)
       && self.main_window_focused.load(Ordering::SeqCst)

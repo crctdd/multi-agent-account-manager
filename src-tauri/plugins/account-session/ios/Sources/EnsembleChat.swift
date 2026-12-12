@@ -7,12 +7,13 @@ struct Upload: Identifiable {
   let id = UUID()
   let name: String
   let bytes: Data
+  var mimeType: String? = nil
   var args: Fields {
     let mime =
       UTType(filenameExtension: (name as NSString).pathExtension)?.preferredMIMEType
       ?? "application/octet-stream"
     return [
-      "name": name, "mimeType": mime, "size": bytes.count,
+      "name": name, "mimeType": mimeType ?? mime, "size": bytes.count,
       "dataBase64": bytes.base64EncodedString(),
     ]
   }
@@ -21,7 +22,12 @@ struct Chat: View {
   @EnvironmentObject var store: EnsembleStore
   @Environment(\.palette) var palette
   let key: String
+  var initialMessage: String? = nil
+  @State private var highlighted: String?
+  @State private var notePicker = false
+  @State private var appeared = false
   @State private var draft = ""
+  @Environment(\.scenePhase) private var phase
   @State private var query = ""
   @State private var searching = false
   @State private var files = false
@@ -40,6 +46,7 @@ struct Chat: View {
   var messages: [Record] {
     conversation.messages.filter {
       query.isEmpty || $0.text("content").localizedCaseInsensitiveContains(query)
+        || $0.text("senderName").localizedCaseInsensitiveContains(query)
     }
   }
   var groupArgs: Fields { ["groupId": a.id] }
@@ -71,10 +78,25 @@ struct Chat: View {
     .toolbar { ToolbarItem(placement: .primaryAction) { options } }
     .toolbar(.hidden, for: .tabBar)
     .onAppear {
-      draft = store.drafts[key] ?? ""
-      store.markRead(a)
+      appeared = true
+      if let saved = store.drafts[key] { apply(saved) }
+      updateVisibility()
     }
-    .onDisappear { store.drafts[key] = draft }
+    .onDisappear {
+      appeared = false
+      store.leaveChat(key)
+      if !draft.isEmpty || !uploads.isEmpty || reply != nil || !targets.isEmpty || !channels.isEmpty
+      {
+        store.drafts[key] = composition
+      } else {
+        store.drafts[key] = nil
+      }
+    }
+    .onChange(of: phase) { _ in updateVisibility() }
+    .onChange(of: store.tab) { _ in updateVisibility() }
+    .onChange(of: historyOpen) { _ in updateVisibility() }
+    .onChange(of: notePicker) { _ in updateVisibility() }
+    .sheet(isPresented: $notePicker) { NotePicker { draft += $0 } }
     .sheet(isPresented: $historyOpen) {
       TopicHistory(key: key).overlay(alignment: .top) { Notice() }
     }
@@ -106,12 +128,40 @@ struct Chat: View {
       }
     }
   }
-  func append(_ name: String, _ bytes: Data) {
+  var composition: ConversationDraft {
+    ConversationDraft(
+      text: draft, uploads: uploads, targets: targets, channels: channels, reply: reply)
+  }
+  func updateVisibility() {
+    if appeared && phase == .active && store.tab == 0 && !historyOpen && !notePicker {
+      store.enterChat(a)
+    } else {
+      store.leaveChat(key)
+    }
+  }
+  func apply(_ value: ConversationDraft) {
+    draft = value.text
+    uploads = value.uploads
+    reply = value.reply
+    targets = value.targets
+    channels = value.channels
+  }
+  var mentionQuery: String? {
+    guard a.group, focused, let at = draft.lastIndex(of: "@") else { return nil }
+    if at != draft.startIndex {
+      let before = draft[draft.index(before: at)]
+      if before.isASCII && (before.isNumber || before.isLetter) { return nil }
+    }
+    let suffix = draft[at...]
+    guard suffix.count <= 64 && !suffix.contains(where: \.isWhitespace) else { return nil }
+    return String(suffix)
+  }
+  func append(_ name: String, _ bytes: Data, mimeType: String? = nil) {
     guard uploads.count < 6 && bytes.count <= 50 * 1024 * 1024 else {
       store.toast("最多 6 个附件，每个不超过 50 MB")
       return
     }
-    uploads.append(Upload(name: name, bytes: bytes))
+    uploads.append(Upload(name: name, bytes: bytes, mimeType: mimeType))
   }
   var timeline: some View {
     ScrollViewReader { proxy in
@@ -128,10 +178,18 @@ struct Chat: View {
                 focused = true
               },
               edit: {
-                draft = msg.text("content")
-                focused = true
+                Task {
+                  if let restored = await store.reconstruct(msg, in: a) {
+                    apply(restored)
+                    focused = true
+                  }
+                }
               }
-            ).id(msg.id)
+            ).padding(.vertical, 2).background {
+              if highlighted == msg.id {
+                RoundedRectangle(cornerRadius: 16).fill(palette.ink.opacity(0.12))
+              }
+            }.id(msg.id)
           }
           Color.clear.frame(height: 2).id("tail").onAppear { follow = true }
         }.padding()
@@ -139,12 +197,22 @@ struct Chat: View {
         .simultaneousGesture(
           DragGesture().onChanged { if $0.translation.height > 12 { follow = false } }
         )
-        .onAppear { DispatchQueue.main.async { proxy.scrollTo("tail", anchor: .bottom) } }
+        .task {
+          await Task.yield()
+          if let id = initialMessage, messages.contains(where: { $0.id == id }) {
+            follow = false
+            highlighted = id
+            proxy.scrollTo(id, anchor: .center)
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            highlighted = nil
+          } else {
+            proxy.scrollTo("tail", anchor: .bottom)
+          }
+        }
         .onChange(of: conversation.messages.last?.text("content")) { _ in
           if follow && query.isEmpty { proxy.scrollTo("tail", anchor: .bottom) }
         }
         .onChange(of: conversation.messages.last?.id) { _ in
-          store.markRead(a)
           if follow && query.isEmpty { proxy.scrollTo("tail", anchor: .bottom) }
         }
         .overlay(alignment: .bottomTrailing) {
@@ -181,9 +249,7 @@ struct Chat: View {
         Button("历史话题") { historyOpen = true }
       }
       Button("导出 Markdown") {
-        let body = conversation.messages.map {
-          "## " + $0.text("senderName") + "\n\n" + $0.text("content")
-        }.joined(separator: "\n\n")
+        let body = Transcript.markdown(title: a.name, messages: conversation.messages)
         store.perform(
           "export_chat_markdown", ["filename": a.name + ".md", "content": body], success: "已存到「文件」")
       }
@@ -238,9 +304,27 @@ struct Chat: View {
       } label: {
         Label("文件", systemImage: "paperclip")
       }
-      Menu("插入笔记") {
-        ForEach(store.state.list("notes")) { n in Button(n.name) { draft += n.text("content") } }
+      Button {
+        notePicker = true
+      } label: {
+        Label("插入笔记", systemImage: "note.text")
       }
+      Button {
+        let items = UIPasteboard.general.itemProviders
+        Task {
+          var added = false
+          for provider in items.prefix(6) {
+            guard uploads.count < 6 else { break }
+            if let file = await Upload.paste(provider) {
+              append(file.name, file.bytes, mimeType: file.mimeType)
+              added = true
+            }
+          }
+          if !added { store.toast("没有可粘贴的附件") }
+        }
+      } label: {
+        Label("粘贴附件", systemImage: "doc.on.clipboard")
+      }.disabled(uploads.count >= 6)
       Menu("快捷指令") {
         ForEach(store.state.list("promptTemplates")) { p in
           Button(p.name) { draft += p.text("content") }
@@ -276,6 +360,13 @@ struct Chat: View {
           }
         }
       }
+      if let mentionQuery {
+        MentionList(members: a.list("members"), query: mentionQuery) { label in
+          draft = String(draft.dropLast(mentionQuery.count)) + "@" + label + " "
+          targets = []
+          focused = true
+        }
+      }
       if draft.hasPrefix("/") {
         ForEach(
           store.state.list("promptTemplates").filter {
@@ -304,26 +395,22 @@ struct Chat: View {
   }
   func send() {
     sending = true
-    let submitted = draft
-    let batch = uploads
-    var args = a.group ? groupArgs : a.args
-    args["content"] = draft
-    args["attachments"] = uploads.map(\.args)
-    if a.group {
-      if !targets.isEmpty { args["targetMembers"] = targets.map(\.accountArgs) }
-      if !channels.isEmpty { args["autoChannels"] = Array(channels) }
-      args["replyToId"] = reply?.id
-    }
+    let submitted = composition
     follow = true
     Task {
       defer { sending = false }
-      if await store.run(a.group ? "send_group_message" : "send_direct_message", args) != nil {
-        if draft == submitted {
-          draft = ""
-          store.drafts[key] = ""
+      if await store.sendDraft(submitted, to: a) {
+        if draft == submitted.text { draft = "" }
+        uploads.removeAll { file in submitted.uploads.contains { $0.id == file.id } }
+        if reply?.id == submitted.reply?.id { reply = nil }
+        if appeared {
+          store.drafts[key] = nil
+        } else if var saved = store.drafts[key] {
+          if saved.text == submitted.text { saved.text = "" }
+          saved.uploads.removeAll { file in submitted.uploads.contains { $0.id == file.id } }
+          if saved.reply?.id == submitted.reply?.id { saved.reply = nil }
+          store.drafts[key] = saved
         }
-        uploads.removeAll { upload in batch.contains { $0.id == upload.id } }
-        reply = nil
       }
     }
   }

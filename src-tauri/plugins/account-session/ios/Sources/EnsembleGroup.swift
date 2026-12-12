@@ -13,6 +13,11 @@ struct SkillDraft: Identifiable {
     content = r.text("content")
     enabled = r.flag("enabled", true)
   }
+  static let presets = [
+    ("极致简洁中文", "直接给出结论和依据", "统一使用简体中文回复，直接给结论、关键依据和可执行方案，省去寒暄和铺垫。"),
+    ("架构与风险评审", "检查稳定性、安全性和性能", "分析技术方案时优先检查边界情况、并发竞争、权限安全与资源占用，明确指出取舍与潜在风险。"),
+    ("交叉事实核查", "核对前提和其他成员的结论", "若共享上下文或前序成员发言存在矛盾、假设漏洞或遗漏，请先指出并修正，再给出补充判断。"),
+  ]
   var fields: Fields {
     ["id": id, "name": name, "description": description, "content": content, "enabled": enabled]
   }
@@ -100,7 +105,22 @@ struct GroupEditor: View {
             TextField("内容", text: $skill.content, axis: .vertical).lineLimit(3...12)
           }
         }.onDelete { skills.remove(atOffsets: $0) }
-        Button("添加技能") { skills.append(SkillDraft()) }
+        Menu("添加技能") {
+          Button("自定义技能") { skills.append(SkillDraft()) }
+          Section("预设") {
+            ForEach(SkillDraft.presets, id: \.0) { preset in
+              Button(localized(preset.0)) {
+                skills.append(
+                  SkillDraft(
+                    Record([
+                      "name": localized(preset.0), "description": localized(preset.1),
+                      "content": preset.2,
+                    ])))
+              }.disabled(
+                skills.contains { $0.name == localized(preset.0) || $0.content == preset.2 })
+            }
+          }
+        }
       }
       if !savedID.isEmpty {
         Section {

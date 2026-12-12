@@ -30,7 +30,7 @@ app="$work/Derived/Build/Products/Debug-iphonesimulator/Preview.app"
 wait "$boot"
 xcrun simctl install "$device" "$app"
 marker="$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/ready"
-for page in empty inbox accounts tools settings chat dark english add-cue add-dot add-hark login backup recovery; do
+for page in usage rich models empty inbox accounts tools settings chat dark english add-cue add-dot add-hark login backup recovery; do
   SIMCTL_CHILD_PREVIEW_PAGE=$page xcrun simctl launch --terminate-running-process "$device" "$bundle" -AppleLanguages '(zh-Hans)'
   for i in {1..25}; do
     if test -s "$marker"; then break; fi

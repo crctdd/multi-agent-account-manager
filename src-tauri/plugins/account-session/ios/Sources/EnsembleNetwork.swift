@@ -41,6 +41,12 @@ struct PoolEditor: View {
   @State var tests = [Record]()
   @State var pid = "muse"
   @State var loaded = false
+  var visibleNodes: [Int] {
+    let filter = Record(form).text("nodeFilter").clean
+    return nodes.indices.filter {
+      filter.isEmpty || nodes[$0].name.localizedCaseInsensitiveContains(filter)
+    }
+  }
   var config: Fields {
     var data = form
     data["providerId"] = pid
@@ -74,19 +80,23 @@ struct PoolEditor: View {
         }
         TextField("筛选节点", text: $form.field("nodeFilter"))
         DisclosureGroup("节点（\(nodes.count)）") {
-          let filter = Record(form).text("nodeFilter")
-          ForEach(nodes.indices, id: \.self) { i in
-            if filter.isEmpty || nodes[i].name.localizedCaseInsensitiveContains(filter) {
-              Toggle(
-                nodes[i].name,
-                isOn: Binding(
-                  get: { nodes.indices.contains(i) && nodes[i].flag("enabled", true) },
-                  set: {
-                    if nodes.indices.contains(i) {
-                      nodes[i] = Record(nodes[i].data.plus(["enabled": $0]))
-                    }
-                  }))
+          BatchSelection { enabled in
+            var updated = nodes
+            for index in visibleNodes {
+              updated[index] = Record(nodes[index].data.plus(["enabled": enabled]))
             }
+            nodes = updated
+          }.disabled(visibleNodes.isEmpty)
+          ForEach(visibleNodes, id: \.self) { i in
+            Toggle(
+              nodes[i].name,
+              isOn: Binding(
+                get: { nodes.indices.contains(i) && nodes[i].flag("enabled", true) },
+                set: {
+                  if nodes.indices.contains(i) {
+                    nodes[i] = Record(nodes[i].data.plus(["enabled": $0]))
+                  }
+                }))
           }
         }
       }
@@ -102,6 +112,8 @@ struct PoolEditor: View {
         }
       }
       Section("绑定账号") {
+        BatchSelection { all in selected = all ? Set(store.accounts.map(\.key)) : [] }.disabled(
+          store.accounts.isEmpty)
         ForEach(store.accounts, id: \.key) { a in
           Toggle(
             a.name,
@@ -132,6 +144,17 @@ struct PoolEditor: View {
       }
   }
 }
+struct BatchSelection: View {
+  let set: (Bool) -> Void
+  var body: some View {
+    HStack {
+      Button("全选") { set(true) }.frame(minHeight: 44)
+      Spacer()
+      Button("取消全选") { set(false) }.frame(minHeight: 44)
+    }.buttonStyle(.borderless)
+  }
+}
+
 struct RelayEditor: View {
   @EnvironmentObject var store: EnsembleStore
   @Environment(\.dismiss) var dismiss

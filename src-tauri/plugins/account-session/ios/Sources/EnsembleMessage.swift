@@ -10,6 +10,7 @@ struct MessageRow: View {
   let reply: () -> Void
   let edit: () -> Void
   @State var input = ""
+  @State private var resending = false
   var own: Bool { msg.text("role") == "user" }
   var text: String { msg.text("content") }
   var args: Fields { (a.group ? ["groupId": a.id] : a.args).plus(["msgId": msg.id]) }
@@ -94,12 +95,17 @@ struct MessageRow: View {
       Button("重新生成") {
         store.perform(a.group ? "retry_group_message" : "retry_direct_message", args)
       }
-    } else if !text.isEmpty {
+    } else if !text.isEmpty || !msg.list("media").isEmpty {
       Button("编辑后重发", action: edit)
       Button("再次发送") {
-        store.perform(
-          a.group ? "send_group_message" : "send_direct_message", args.plus(["content": text]))
-      }
+        resending = true
+        Task {
+          defer { resending = false }
+          if let restored = await store.reconstruct(msg, in: a) {
+            _ = await store.sendDraft(restored, to: a)
+          }
+        }
+      }.disabled(resending)
     }
   }
   @ViewBuilder var approval: some View {
@@ -144,33 +150,6 @@ struct MessageRow: View {
   }
 }
 extension Record { var dataKey: String { text("decision") } }
-struct MarkdownBody: View {
-  let text: String
-  var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      ForEach(Array(text.components(separatedBy: "```").enumerated()), id: \.offset) { idx, part in
-        if idx % 2 == 1 {
-          ScrollView(.horizontal) {
-            Text(part.clean).font(.system(.callout, design: .monospaced)).padding()
-          }.background(
-            Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
-          Button("复制代码") {
-            UIPasteboard.general.string = String(part.drop(while: { $0 != "\n" })).clean
-          }
-        } else {
-          let rich = try? AttributedString(
-            markdown: part, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))
-          Text(rich ?? AttributedString(part)).lineSpacing(4)
-        }
-      }
-    }.textSelection(.enabled)
-      .environment(
-        \.openURL,
-        OpenURLAction { url in
-          ["https", "http"].contains(url.scheme?.lowercased() ?? "") ? .systemAction : .discarded
-        })
-  }
-}
 struct MediaView: View {
   @EnvironmentObject var store: EnsembleStore
   let media: Record

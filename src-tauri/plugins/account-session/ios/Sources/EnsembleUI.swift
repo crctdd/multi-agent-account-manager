@@ -252,6 +252,11 @@ struct IdentityRow: View {
             Text(dateText(last.int("createdAtMs"))).font(.caption).foregroundStyle(.secondary)
           }
         }
+        if a.isExternal && store.hostedRemotely(a) {
+          HostStatus(
+            host: store.state.list("remoteHosts").first(where: { $0.id == a.text("hostDeviceId") })
+              ?? Record())
+        }
         HStack {
           Text(subtitle(last)).foregroundStyle(.secondary).font(.subheadline).lineLimit(2)
           Spacer(minLength: 0)
@@ -296,7 +301,13 @@ struct AddMenu: View {
 struct Inbox: View {
   @EnvironmentObject var store: EnsembleStore
   @State private var query = ""
-  @State private var filter = ""
+  @AppStorage("inbox.filter") private var filter = ""
+  @AppStorage("inbox.filters") private var filters = Data()
+  @State private var editingFilters = false
+  var keys: [String] { ["group"] + store.providers.map(\.id) + ["api", "cli"] }
+  var choices: InboxFilters { InboxFilters.decode(filters) }
+  var activeFilters: [String] { choices.sorted(keys).filter { !choices.hidden.contains($0) } }
+  var effectiveFilter: String { activeFilters.contains(filter) ? filter : "" }
   @Environment(\.palette) var palette
   var createAccount: some View {
     Button {
@@ -307,12 +318,9 @@ struct Inbox: View {
     }
   }
   var results: [Record] {
-    store.sessions.filter { a in
-      (filter.isEmpty || (a.group ? filter == "group" : filter == a.pid))
-        && (query.isEmpty || a.name.localizedCaseInsensitiveContains(query)
-          || store.history(a).messages.contains {
-            $0.text("content").localizedCaseInsensitiveContains(query)
-          })
+    let selected = effectiveFilter
+    return store.sessions.filter { a in
+      selected.isEmpty || (a.group ? selected == "group" : selected == a.pid)
     }.sorted {
       (store.history($0).lastMessage?.int("createdAtMs") ?? $0.int("createdAtMs"))
         > (store.history($1).lastMessage?.int("createdAtMs") ?? $1.int("createdAtMs"))
@@ -348,11 +356,15 @@ struct Inbox: View {
       .toolbar { ToolbarItem(placement: .primaryAction) { AddMenu() } }
   }
   var conversations: some View {
-    List {
-      if results.isEmpty {
+    let rows = results
+    let term = query.clean
+    let matches = rows.filter { term.isEmpty || $0.name.localizedCaseInsensitiveContains(term) }
+    let hits = store.matches(in: rows, query: term)
+    return List {
+      if matches.isEmpty && hits.isEmpty {
         QuietState(title: "没有匹配的会话", icon: "magnifyingglass")
       }
-      ForEach(results, id: \.routeKey) { a in
+      ForEach(matches, id: \.routeKey) { a in
         Button {
           store.open(a)
         } label: {
@@ -367,22 +379,31 @@ struct Inbox: View {
         }
         .contextMenu { Go("详情", "info.circle", a.group ? .group(a.id) : .account(a.key)) }
       }
+      if !hits.isEmpty { SearchHits(hits: hits) }
+    }.sheet(isPresented: $editingFilters) {
+      FilterEditor(keys: keys, choices: choices) { updated in
+        filters = updated.encoded
+        if updated.hidden.contains(filter) { filter = "" }
+      }
     }.listStyle(.plain).searchable(text: $query, prompt: "搜索会话和消息")
       .refreshable { await store.run("trigger_quota_sync") }
       .toolbar {
         ToolbarItem(placement: .navigationBarLeading) {
           Menu {
-            Picker("筛选", selection: $filter) {
+            Picker("筛选", selection: Binding(get: { effectiveFilter }, set: { filter = $0 })) {
               Text("全部").tag("")
-              Text("群聊").tag("group")
-              ForEach(store.providers) { Text($0.text("shortName")).tag($0.id) }
-              Text("API").tag("api")
-              Text("CLI").tag("cli")
+              ForEach(activeFilters, id: \.self) { key in Text(store.filterName(key)).tag(key) }
+            }
+            Divider()
+            Button {
+              editingFilters = true
+            } label: {
+              Label("管理筛选项", systemImage: "slider.horizontal.3")
             }
           } label: {
             Label(
               "筛选",
-              systemImage: filter.isEmpty
+              systemImage: effectiveFilter.isEmpty
                 ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
           }
         }
@@ -395,6 +416,7 @@ struct Destination: View {
   @ViewBuilder var body: some View {
     switch page {
     case .chat(let key): Chat(key: key).id(key)
+    case .located(let key, let message): Chat(key: key, initialMessage: message).id(key + message)
     case .account(let key): AccountView(key: key)
     case .login(let key): Login(key: key)
     case .edit(let key): AccountEditor(key: key)
@@ -413,7 +435,7 @@ struct Destination: View {
     case .devices: Devices()
     case .preferences: ChatOptions()
     case .sound: SoundOptions()
-    case .brain: Brain()
+    case .brain: ModelSettings()
     case .pools, .proxyHealth: NetworkPanel()
     case .pool(let id): PoolEditor(id: id)
     case .relay: RelayEditor()

@@ -234,37 +234,3 @@ struct SoundOptions: View {
       }
   }
 }
-struct Brain: View {
-  @EnvironmentObject var store: EnsembleStore
-  @Environment(\.dismiss) var dismiss
-  @State var form = Fields()
-  var body: some View {
-    Form {
-      Section {
-        Picker("模型账号", selection: $form.field("localBrainAgentId")) {
-          Text("未选择").tag("")
-          ForEach(store.agents.filter { $0.pid == "api" }) { Text($0.name).tag($0.id) }
-        }
-        Go("添加模型", "plus", .external(""))
-      }
-      Section("已连接的电脑") {
-        ForEach(store.state.list("remoteHosts")) { host in
-          LabeledContent(
-            host.text("deviceName"),
-            value: host.flag("remoteControlEnabled") ? localized("可用") : localized("未开启控制"))
-        }
-        if store.state.list("remoteHosts").isEmpty {
-          Go("连接自建同步", "arrow.triangle.2.circlepath", .sync)
-        }
-      }
-    }.onAppear { if form.isEmpty { form = store.settings["computerUse"].data } }
-      .navigationTitle("内置模型").toolbar {
-        ActionButton("保存") {
-          if Record(form).text("localBrainAgentId").isEmpty { form["localBrainAgentId"] = nil }
-          if await store.run("update_computer_use_settings", ["settings": form]) != nil {
-            dismiss()
-          }
-        }
-      }
-  }
-}

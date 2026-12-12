@@ -20,7 +20,10 @@ enum BackupAction: String, Identifiable {
   case save, quick, clear, automatic, reset
   var id: String { rawValue }
 
-  func alert(replacing: Bool, perform: @escaping () -> Void) -> Alert {
+  func copy(replacing: Bool) -> (
+    title: LocalizedStringKey, message: LocalizedStringKey, confirm: LocalizedStringKey,
+    destructive: Bool
+  ) {
     let title: LocalizedStringKey
     let message: LocalizedStringKey
     let confirm: LocalizedStringKey
@@ -48,6 +51,11 @@ enum BackupAction: String, Identifiable {
     }
     let destructive =
       self == .clear || self == .reset || self == .quick || (self == .save && replacing)
+    return (title, message, confirm, destructive)
+  }
+
+  func alert(replacing: Bool, perform: @escaping () -> Void) -> Alert {
+    let (title, message, confirm, destructive) = copy(replacing: replacing)
     return Alert(
       title: Text(title), message: Text(message),
       primaryButton: destructive
@@ -117,14 +125,40 @@ enum BackupAction: String, Identifiable {
   }
 }
 
+struct LocalBackupConfirmation: ViewModifier {
+  @EnvironmentObject var store: EnsembleStore
+  @ObservedObject var backup: BackupState
+  let restored: () -> Void
+  func body(content: Content) -> some View {
+    let copy = (backup.pending ?? .save).copy(replacing: backup.exists)
+    let showing = Binding(get: { backup.pending != nil }, set: { if !$0 { backup.pending = nil } })
+    content.alert(copy.title, isPresented: showing, presenting: backup.pending) { action in
+      Button(copy.confirm, role: copy.destructive ? .destructive : nil) {
+        backup.pending = nil
+        Task {
+          if await backup.execute(action, store: store), action == .quick { restored() }
+        }
+      }
+      Button("取消", role: .cancel) { backup.pending = nil }
+    } message: { _ in
+      Text(copy.message)
+    }
+  }
+}
+
 struct QuickBackupSection: View {
+  @EnvironmentObject private var store: EnsembleStore
+  private func confirm(_ action: BackupAction) {
+    store.notice = ""
+    backup.pending = action
+  }
   @ObservedObject var backup: BackupState
   @Environment(\.dynamicTypeSize) private var size
 
   var body: some View {
     Section("本机备份") {
       Button {
-        backup.pending = .save
+        confirm(.save)
       } label: {
         let layout =
           size.isAccessibilitySize
@@ -148,9 +182,9 @@ struct QuickBackupSection: View {
       .accessibilityValue(Text(verbatim: backup.date))
       .accessibilityAddTraits(.isButton)
       .accessibilityIdentifier("backup.save")
-      Button("恢复备份配置") { backup.pending = .quick }.disabled(!backup.valid)
+      Button("恢复备份配置") { confirm(.quick) }.disabled(!backup.valid)
         .accessibilityIdentifier("backup.restore")
-      Button("清除备份配置", role: .destructive) { backup.pending = .clear }.disabled(!backup.exists)
+      Button("清除备份配置", role: .destructive) { confirm(.clear) }.disabled(!backup.exists)
         .accessibilityIdentifier("backup.clear")
     }
     .disabled(backup.busy || backup.info.data.isEmpty)

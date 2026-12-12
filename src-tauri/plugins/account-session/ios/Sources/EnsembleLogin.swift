@@ -163,6 +163,9 @@ struct Login: View {
       case "cue":
         Section {
           ActionButton("使用 Cue 登录") { await store.run("start_cue_browser_login", a.args) }
+          if let url = URL(string: "https://cue.im/login") {
+            Link("在浏览器中登录", destination: url)
+          }
           if store.state.text("cueBrowserWaitingUuid") == a.id {
             Button("取消授权") { store.perform("cancel_cue_browser_waiting", a.args) }
           }

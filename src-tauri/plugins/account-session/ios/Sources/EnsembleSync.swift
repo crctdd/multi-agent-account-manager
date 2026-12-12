@@ -12,7 +12,8 @@ struct SyncPanel: View {
   @State private var selection = Set<String>()
   @State private var all = true
   @State private var proxy = false
-  @State private var relay = ""
+  @AppStorage("sync.relay") private var relay = ""
+  @State private var shareSummary = ""
   @State private var code = ""
   @State private var sharing = false
   @State private var visible = false
@@ -83,6 +84,7 @@ struct SyncPanel: View {
         Toggle("包含代理配置", isOn: $proxy)
         Toggle("导出所有账号", isOn: $all)
         if !all {
+          BatchSelection { all in selection = all ? Set(store.accounts.map(\.key)) : [] }
           ForEach(store.accounts, id: \.key) { a in
             Toggle(
               a.name,
@@ -136,25 +138,24 @@ struct SyncPanel: View {
       .task(id: transfer) {
         if transfer == 0 { await backup.refresh(store) }
       }
-      .alert(item: $backup.pending) { action in
-        action.alert(replacing: backup.exists) {
-          Task {
-            if await backup.execute(action, store: store), action == .quick {
-              all = true
-              selection.removeAll()
-              incoming = ""
-              pin = ""
-              load()
-            }
-          }
+      .modifier(
+        LocalBackupConfirmation(backup: backup) {
+          all = true
+          selection.removeAll()
+          incoming = ""
+          pin = ""
+          load()
         }
-      }
+      )
       .sheet(isPresented: Binding(get: { !code.isEmpty }, set: { if !$0 { closeCode() } })) {
         NavigationStack {
           ScrollView {
             VStack(spacing: 18) {
               QRImage(value: code).privacySensitive()
-              if sharing { Text(status).font(.footnote).textSelection(.enabled) }
+              if sharing {
+                Text(shareSummary).font(.subheadline.monospacedDigit())
+                Text(status).font(.footnote).textSelection(.enabled)
+              }
               Text("二维码包含登录信息，请勿转发。").font(.footnote).foregroundStyle(.secondary)
               Button("复制同步码") {
                 UIPasteboard.general.setItems(
@@ -230,7 +231,7 @@ struct SyncPanel: View {
   func share(_ remote: Bool) async {
     var args = payload
     args["passphrase"] = nil
-    if !relay.isEmpty { args["relayUrl"] = relay }
+    if !relay.clean.isEmpty { args["relayUrl"] = relay.clean }
     guard let r = await store.run(remote ? "start_relay_sync_share" : "start_lan_sync_share", args)
     else { return }
     guard visible else {
@@ -238,6 +239,9 @@ struct SyncPanel: View {
       return
     }
     sharing = true
+    shareSummary = String(
+      format: localized("%lld 个账号，含 %lld 个登录状态"), r.int("accountCount"), r.int("cookieAccountCount")
+    )
     code = r.text("syncUri")
     status = r.text("address") + " · " + localized("失效时间") + " " + dateText(r.int("expiresAtMs"))
   }

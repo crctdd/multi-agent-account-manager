@@ -74,6 +74,10 @@ struct NoteEditor: View {
           TextEditor(text: $bodyText).frame(minHeight: 250)
         }
         Button(preview ? "继续编辑" : "预览") { preview.toggle() }
+        Button("复制正文") {
+          UIPasteboard.general.string = bodyText
+          store.toast("已复制")
+        }.disabled(bodyText.clean.isEmpty)
       }
       if !id.isEmpty {
         Button("导出 Markdown") {
@@ -159,9 +163,27 @@ struct Sites: View {
   @State var short = ""
   @State var url = ""
   @State var hosts = ""
+  let sites = [
+    ("ChatGPT", "GPT", "https://chatgpt.com/", "auth.openai.com\nopenai.com"),
+    ("Claude", "Claude", "https://claude.ai/", "accounts.google.com"),
+    ("Gemini", "Gemini", "https://gemini.google.com/", "accounts.google.com"),
+    ("DeepSeek", "DS", "https://chat.deepseek.com/", ""),
+    ("Kimi", "Kimi", "https://kimi.moonshot.cn/", "kimi.com"),
+    ("Grok", "Grok", "https://grok.com/", "x.ai\naccounts.x.ai"),
+  ]
   var body: some View {
     Form {
       Section("添加网站") {
+        Menu("常用网站") {
+          ForEach(sites, id: \.0) { item in
+            Button(item.0) {
+              name = item.0
+              short = item.1
+              url = item.2
+              hosts = item.3
+            }
+          }
+        }
         TextField("名称", text: $name)
         TextField("简称", text: $short)
         TextField("网址", text: $url).urlInput()
@@ -232,6 +254,15 @@ struct ExternalEditor: View {
   let id: String
   @State var form = Fields()
   @State var models = [String]()
+  var independent: Bool { id == MobileModel.id }
+  var suitable: Bool { !independent || MobileModel.accepts(Record(form).text("baseUrl")) }
+  func cli(_ codex: Bool) {
+    form["name"] = codex ? "Codex CLI" : "Claude CLI"
+    form["providerPreset"] = codex ? "codex_cli" : "claude_cli"
+    form["command"] = codex ? "codex" : "claude"
+    form["arguments"] = codex ? "exec\n{prompt}" : "-p"
+    form["supportsVision"] = false
+  }
   let presets = [
     ("openai", "OpenAI", "https://api.openai.com/v1", "gpt-4o"),
     (
@@ -246,14 +277,20 @@ struct ExternalEditor: View {
   var body: some View {
     Form {
       Section {
-        Picker("类型", selection: $form.field("kind", "openai_api")) {
-          Text("API").tag("openai_api")
-          Text("CLI").tag("local_cli")
-        }.disabled(!id.isEmpty)
+        if !independent {
+          Picker("类型", selection: $form.field("kind", "openai_api")) {
+            Text("API").tag("openai_api")
+            Text("CLI").tag("local_cli")
+          }.disabled(!id.isEmpty)
+        }
         TextField("名称", text: $form.field("name"))
       }
       if Record(form).text("kind") == "local_cli" {
         Section {
+          Menu("命令预设") {
+            Button("Claude CLI") { cli(false) }
+            Button("Codex CLI") { cli(true) }
+          }
           TextField("命令", text: $form.field("command")).urlInput()
           TextField("参数，每行一个", text: $form.field("arguments"), axis: .vertical)
             .textInputAutocapitalization(.never)
@@ -265,7 +302,7 @@ struct ExternalEditor: View {
       } else {
         Section {
           Menu("选择服务") {
-            ForEach(presets, id: \.0) { p in
+            ForEach(presets.filter { !independent || MobileModel.accepts($0.2) }, id: \.0) { p in
               Button(p.1) {
                 form["providerPreset"] = p.0
                 form["baseUrl"] = p.2
@@ -277,6 +314,9 @@ struct ExternalEditor: View {
             }
           }
           TextField("API 地址", text: $form.field("baseUrl")).urlInput()
+          if !suitable && !Record(form).text("baseUrl").isEmpty {
+            Text("请使用本机可访问的公网 HTTPS 地址").font(.footnote).foregroundStyle(.secondary)
+          }
           SecureField("API Key", text: $form.field("apiKey"))
           TextField("模型", text: $form.field("model")).urlInput()
           ActionButton("获取模型") {
@@ -294,12 +334,18 @@ struct ExternalEditor: View {
       }
       Section {
         Toggle("支持图片", isOn: $form.field("supportsVision", false))
-        Toggle("电脑操作", isOn: $form.field("enableComputerUse", false))
+        if !independent { Toggle("电脑操作", isOn: $form.field("enableComputerUse", false)) }
       }
-    }.navigationTitle(id.isEmpty ? "添加成员" : "编辑成员")
+    }.navigationTitle(independent ? "独立配置本机模型" : (id.isEmpty ? "添加成员" : "编辑成员"))
       .onAppear {
         guard form.isEmpty else { return }
         form = store.agents.first(where: { $0.id == id })?.data ?? ["kind": "openai_api"]
+        if independent {
+          form["id"] = MobileModel.id
+          form["kind"] = "openai_api"
+          form["enableComputerUse"] = false
+          if Record(form).text("name").isEmpty { form["name"] = localized("内置模型") }
+        }
         form["arguments"] = Record(form).strings("args").joined(separator: "\n")
       }
       .toolbar {
@@ -307,8 +353,19 @@ struct ExternalEditor: View {
           var args: Fields = ["name": "", "baseUrl": "", "apiKey": "", "model": "", "command": ""]
           args = args.plus(form)
           args["args"] = Record(form).text("arguments").lines
-          if await store.run("upsert_external_agent", args) != nil { dismiss() }
-        }
+          if independent, let previous = store.agents.first(where: { $0.id == id }),
+            store.hostedRemotely(previous)
+          {
+            store.toast("请选择可在本机使用的模型")
+            return
+          }
+          if await store.run("upsert_external_agent", args) != nil {
+            if independent {
+              guard await store.chooseModel(id) else { return }
+            }
+            dismiss()
+          }
+        }.disabled(!suitable)
       }
   }
 }

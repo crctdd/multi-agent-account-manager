@@ -46,8 +46,12 @@ final class ThemeTests: XCTestCase {
       let dialog = app.alerts.firstMatch
       XCTAssertTrue(dialog.waitForExistence(timeout: 15), app.debugDescription)
       XCTAssertTrue(dialog.buttons["取消"].exists)
+      let action = dialog.buttons[choice].firstMatch
+      let ready = XCTNSPredicateExpectation(
+        predicate: NSPredicate(format: "hittable == YES"), object: action)
+      XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed)
       if let shot { capture(shot) }
-      dialog.buttons[choice].tap()
+      action.tap()
       let dismissed = XCTNSPredicateExpectation(
         predicate: NSPredicate(format: "exists == NO"), object: dialog)
       XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 15), .completed)
