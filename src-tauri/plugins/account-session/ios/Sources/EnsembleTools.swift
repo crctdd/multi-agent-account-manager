@@ -15,9 +15,6 @@ struct Toolkit: View {
         Go("添加 API", "server.rack", .external(""))
         Go("站点适配", "slider.horizontal.3", .adapters)
       }
-      Section {
-        Go("备份与同步", "arrow.triangle.2.circlepath", .sync)
-      }
     }.navigationTitle("工具")
   }
 }
