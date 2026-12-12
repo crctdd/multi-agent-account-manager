@@ -102,7 +102,7 @@ struct MessageRow: View {
         Task {
           defer { resending = false }
           if let restored = await store.reconstruct(msg, in: a) {
-            _ = await store.sendDraft(restored, to: a)
+            _ = await store.sendDraft(restored, to: a, resendID: msg.id)
           }
         }
       }.disabled(resending)

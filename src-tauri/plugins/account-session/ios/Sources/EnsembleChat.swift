@@ -191,7 +191,9 @@ struct Chat: View {
               }
             }.id(msg.id)
           }
-          Color.clear.frame(height: 2).id("tail").onAppear { follow = true }
+          Color.clear.frame(height: 2).id("tail").onAppear {
+            if highlighted == nil { follow = true }
+          }
         }.padding()
       }.scrollDismissesKeyboard(.interactively)
         .simultaneousGesture(

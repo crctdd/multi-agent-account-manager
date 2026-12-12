@@ -256,6 +256,19 @@ struct ExternalEditor: View {
   @State var models = [String]()
   var independent: Bool { id == MobileModel.id }
   var suitable: Bool { !independent || MobileModel.accepts(Record(form).text("baseUrl")) }
+  var serviceAddress: Binding<String> {
+    Binding(get: { Record(form).text("baseUrl") }) { value in
+      let old = URLComponents(string: Record(form).text("baseUrl").clean)
+      let new = URLComponents(string: value.clean)
+      if old?.host?.lowercased() != new?.host?.lowercased() || old?.scheme != new?.scheme
+        || old?.port != new?.port
+      {
+        form["apiKey"] = ""
+      }
+      models = []
+      form["baseUrl"] = value
+    }
+  }
   func cli(_ codex: Bool) {
     form["name"] = codex ? "Codex CLI" : "Claude CLI"
     form["providerPreset"] = codex ? "codex_cli" : "claude_cli"
@@ -313,7 +326,7 @@ struct ExternalEditor: View {
               }
             }
           }
-          TextField("API 地址", text: $form.field("baseUrl")).urlInput()
+          TextField("API 地址", text: serviceAddress).urlInput()
           if !suitable && !Record(form).text("baseUrl").isEmpty {
             Text("请使用本机可访问的公网 HTTPS 地址").font(.footnote).foregroundStyle(.secondary)
           }
@@ -324,7 +337,7 @@ struct ExternalEditor: View {
               "baseUrl": Record(form).text("baseUrl"), "apiKey": Record(form).text("apiKey"),
             ]
             models = await store.run("fetch_openai_models", params)?.strings("result") ?? []
-          }
+          }.disabled(!suitable)
           if !models.isEmpty {
             Picker("选择模型", selection: $form.field("model")) {
               ForEach(models, id: \.self) { Text($0).tag($0) }

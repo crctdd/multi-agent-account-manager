@@ -28532,9 +28532,10 @@ impl SessionManager {
     auto_channels: Option<Vec<String>>,
     attachments: Option<Vec<crate::protocol_client::DirectUploadAttachment>>,
     reply_to_id: Option<String>,
+    resend_id: Option<String>,
   ) -> Result<ManagerSnapshot, String> {
     self
-      .send_group_message_inner(app, group_id, content, target_members, auto_channels, None, attachments, reply_to_id)
+      .send_group_message_inner(app, group_id, content, target_members, auto_channels, None, attachments, reply_to_id, resend_id)
       .await
       .map(|(snap, _)| snap)
   }
@@ -28550,6 +28551,7 @@ impl SessionManager {
     sender_name_override: Option<String>,
     attachments: Option<Vec<crate::protocol_client::DirectUploadAttachment>>,
     reply_to_id: Option<String>,
+    resend_id: Option<String>,
   ) -> Result<(ManagerSnapshot, String), String> {
       let trimmed = content.trim().to_string();
       let atts = attachments.unwrap_or_default();
@@ -28600,18 +28602,34 @@ impl SessionManager {
         }
 
         let ts = now_ms();
-        let has_explicit_targets = target_members.as_ref().is_some_and(|v| !v.is_empty())
+        let has_explicit_targets = resend_id.is_some()
+          || target_members.as_ref().is_some_and(|v| !v.is_empty())
           || auto_channels.as_ref().is_some_and(|v| !v.is_empty())
           || trimmed.contains('@');
-        let target_accounts = Self::resolve_group_dispatch_targets_locked(
-          &mut locked,
-          &group_id,
-          &trimmed,
-          &eligible_members,
-          target_members,
-          auto_channels,
-          ts,
-        )?;
+        let target_accounts = if let Some(id) = resend_id.as_deref() {
+          // Replay in the original review order. Re-parsing @all could include new members.
+          let original = locked.store.group_chats[g_idx].messages.iter()
+            .find(|msg| msg.id == id && msg.role == "user")
+            .ok_or("找不到原消息")?;
+          if original.targets.is_empty() {
+            return Err("找不到原接收人，请编辑后发送".to_string());
+          }
+          original.targets.iter().map(|key| {
+            eligible_members.iter().find(|(candidate, _)| candidate == key)
+              .map(|(member, alias)| (member.clone(), alias.clone(), None))
+              .ok_or_else(|| "原接收人不可用，请编辑后发送".to_string())
+          }).collect::<Result<Vec<_>, _>>()?
+        } else {
+          Self::resolve_group_dispatch_targets_locked(
+            &mut locked,
+            &group_id,
+            &trimmed,
+            &eligible_members,
+            target_members,
+            auto_channels,
+            ts,
+          )?
+        };
 
         let user_media = if atts.is_empty() {
           Vec::new()
@@ -28630,6 +28648,9 @@ impl SessionManager {
               .any(|m| m.id == *rid && !m.content.trim().is_empty())
           })
           .map(ToString::to_string);
+        if resend_id.is_some() && reply_to_id.is_some() && valid_reply_to_id.is_none() {
+          return Err("找不到引用的消息".to_string());
+        }
         let user_id = Uuid::new_v4().hyphenated().to_string();
         let target_keys: Vec<AccountKey> =
           target_accounts.iter().map(|(k, _, _)| k.clone()).collect();
@@ -35985,6 +36006,7 @@ impl SessionManager {
         target_members,
         None,
         Some(sender_label.to_string()),
+        None,
         None,
         None,
       )

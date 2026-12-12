@@ -103,7 +103,7 @@ extension EnsembleStore {
     return result
   }
 
-  func sendDraft(_ draft: ConversationDraft, to row: Record) async -> Bool {
+  func sendDraft(_ draft: ConversationDraft, to row: Record, resendID: String? = nil) async -> Bool {
     var args: Fields = row.group ? ["groupId": row.id] : row.args
     args["content"] = draft.text
     args["attachments"] = draft.uploads.map(\.args)
@@ -119,6 +119,7 @@ extension EnsembleStore {
       if !draft.targets.isEmpty { args["targetMembers"] = draft.targets.map(\.accountArgs) }
       if !draft.channels.isEmpty { args["autoChannels"] = Array(draft.channels) }
       args["replyToId"] = draft.reply?.id
+      args["resendId"] = resendID
     }
     return await run(row.group ? "send_group_message" : "send_direct_message", args) != nil
   }

@@ -25,6 +25,16 @@
 
 参考 apple-design 中的 layout.md › Visual hierarchy、tab-bars.md › Best practices、typography.md › Ensuring legibility、accessibility.md › Mobility、sheets.md › Best practices。以上为迁移范围，编译通过不代表真机验收。
 
+## 会话与模型
+
+会话搜索覆盖当前消息和历史话题。点击历史结果会切换话题，生成回复期间暂不切换。筛选项的显示与排序、账号分组的折叠状态在本机记忆。输入草稿和待发附件只在本次运行期间保留。
+
+直接重发群消息沿用原收件人与评审顺序。原接收人不可用、引用缺失或附件无法读取时停止发送。编辑后重发沿用正常的群聊分配规则。导出记录包含附件名和网页链接，附件文件需单独保存。
+
+独立配置的内置模型通过 HTTPS 访问。CLI 任务由已连接的电脑执行。同步与备份统一从设置进入。
+
+设计参考 apple-design 的 search-fields.md、lists-and-tables.md 和 menus.md 中的 Best practices。
+
 ## 本机备份
 
 「备份与同步」的「文件」页底部提供快速备份、恢复和清除。三项操作都要确认。快速备份仅一份，按本地时间显示保存日期，包含已保存的账号配置、会话、头像、设置以及界面主题、显示模式和语言。恢复会替换当前配置，保留快速备份。清除只删除快速备份。

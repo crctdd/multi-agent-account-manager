@@ -2388,12 +2388,13 @@ async fn send_group_message(
   auto_channels: Option<Vec<String>>,
   attachments: Option<Vec<crate::protocol_client::DirectUploadAttachment>>,
   reply_to_id: Option<String>,
+  resend_id: Option<String>,
 ) -> Result<ManagerSnapshot, String> {
   if webview.label() != "manager" {
     return Err("仅账号管理页可以发送群聊消息".to_string());
   }
   mgr
-    .send_group_message(&app, group_id, content, target_members, auto_channels, attachments, reply_to_id)
+    .send_group_message(&app, group_id, content, target_members, auto_channels, attachments, reply_to_id, resend_id)
     .await
 }
 
